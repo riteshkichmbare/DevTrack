@@ -8,7 +8,12 @@ import { AUTH_COOKIE_NAME } from '../src/utils/authCookie.js';
 import { signToken } from '../src/utils/jwt.js';
 
 const app = createApp();
-let mongo: MongoMemoryServer;
+let mongo: MongoMemoryServer | undefined;
+
+// Optional: set MONGODB_TEST_URI to run against an existing MongoDB (e.g. a local
+// mongodb://127.0.0.1:27017/devtrack_test) when the in-memory server can't start.
+// The test database is dropped afterwards, so never point it at real data.
+const externalTestUri = process.env.MONGODB_TEST_URI;
 
 const validUser = { name: 'Shreya', email: 'shreya@example.com', password: 'Secret123' };
 
@@ -18,12 +23,17 @@ function getAuthCookie(res: request.Response): string | undefined {
 }
 
 beforeAll(async () => {
-  mongo = await MongoMemoryServer.create();
-  await mongoose.connect(mongo.getUri());
+  if (externalTestUri) {
+    await mongoose.connect(externalTestUri);
+  } else {
+    mongo = await MongoMemoryServer.create();
+    await mongoose.connect(mongo.getUri());
+  }
   await UserModel.init(); // make sure the unique email index exists
 }, 120_000); // first run downloads a MongoDB binary
 
 afterAll(async () => {
+  if (externalTestUri) await mongoose.connection.dropDatabase();
   await mongoose.disconnect();
   await mongo?.stop();
 });

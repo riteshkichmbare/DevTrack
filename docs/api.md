@@ -14,7 +14,7 @@ Success:
 Error:
 
 ```json
-{ "success": false, "error": { "code": "INVALID_CREDENTIALS", "message": "Invalid email or password", "details": [] } }
+{ "success": false, "error": { "code": "UNAUTHORIZED", "message": "Invalid email or password", "details": [] } }
 ```
 
 `details` is only present for `VALIDATION_ERROR`, and holds Zod issues. The frontend maps `details[].path[0]` to the matching form field.
@@ -28,14 +28,14 @@ Never includes the password or its hash.
   "id": "665f1c...",
   "name": "Ritesh Kumar",
   "email": "ritesh@example.com",
-  "avatarUrl": null,
-  "createdAt": "2026-12-23T10:00:00.000Z"
+  "createdAt": "2026-12-23T10:00:00.000Z",
+  "updatedAt": "2026-12-23T10:00:00.000Z"
 }
 ```
 
 ## Auth
 
-Session: a JWT in an **httpOnly** cookie named `token` (`sameSite: lax` in development, `secure` in production, 7-day expiry).
+Session: a JWT in an **httpOnly** cookie named `devtrack_token` (`sameSite: lax` in development; `sameSite: none` and `secure` in production; 7-day expiry).
 
 ### POST `/auth/register`
 
@@ -69,8 +69,8 @@ Body:
 |---|---|
 | 200 | `{ "user": User }` and sets the cookie |
 | 400 | `VALIDATION_ERROR` |
-| 401 | `INVALID_CREDENTIALS`, "Invalid email or password" (never say which one is wrong) |
-| 429 | Too many attempts (rate limited) |
+| 401 | `UNAUTHORIZED`, "Invalid email or password" (never say which one is wrong) |
+| 429 | `TOO_MANY_REQUESTS`: more than 10 attempts in 15 minutes |
 
 ### POST `/auth/logout`
 
