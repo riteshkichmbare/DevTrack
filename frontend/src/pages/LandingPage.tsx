@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Logo } from '@/components/Logo';
 import { api } from '@/services/api';
 
 type Health = { status: string; database: string };
@@ -11,6 +12,7 @@ export function LandingPage() {
 
   return (
     <section className="mx-auto max-w-3xl px-6 py-24 text-center">
+      <Logo size={112} glow className="mb-10" />
       <h1 className="text-4xl font-bold tracking-tight sm:text-5xl">Your development team's intelligence layer</h1>
       <p className="mt-6 text-lg text-muted-foreground">
         Know what your team planned, what actually happened, and what needs attention — all in one workspace.
