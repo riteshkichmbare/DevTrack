@@ -1,6 +1,7 @@
 import { NavLink, Outlet } from 'react-router-dom';
 import { LayoutDashboard } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { UserMenu } from '@/components/UserMenu';
 
 const navItems = [
   { to: '/app', label: 'Dashboard', icon: LayoutDashboard },
@@ -31,9 +32,14 @@ export function AppLayout() {
           ))}
         </nav>
       </aside>
-      <main className="flex-1 p-8">
-        <Outlet />
-      </main>
+      <div className="flex flex-1 flex-col">
+        <header className="flex h-14 items-center justify-end border-b bg-background px-6">
+          <UserMenu />
+        </header>
+        <main className="flex-1 p-8">
+          <Outlet />
+        </main>
+      </div>
     </div>
   );
 }
