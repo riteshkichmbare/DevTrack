@@ -1,14 +1,31 @@
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
+import { env } from '../config/env.js';
 import { UserModel } from '../models/user.model.js';
 import { ApiError } from '../utils/ApiError.js';
 import { sendSuccess } from '../utils/apiResponse.js';
-import { clearAuthCookie, setAuthCookie } from '../utils/authCookie.js';
+import {
+  OAUTH_STATE_COOKIE_NAME,
+  clearAuthCookie,
+  clearOAuthStateCookie,
+  setAuthCookie,
+  setOAuthStateCookie,
+} from '../utils/authCookie.js';
+import { passwordChangedEmail, passwordResetEmail } from '../utils/emailTemplates.js';
+import { google, isGoogleConfigured } from '../utils/google.js';
 import { signToken } from '../utils/jwt.js';
-import type { LoginInput, RegisterInput } from '../validators/auth.validators.js';
+import { logger } from '../utils/logger.js';
+import { mailer } from '../utils/mailer.js';
+import type {
+  ForgotPasswordInput,
+  LoginInput,
+  RegisterInput,
+  ResetPasswordInput,
+} from '../validators/auth.validators.js';
 
 const BCRYPT_COST = 12;
-const INVALID_CREDENTIALS = 'Invalid email or password';
+const RESET_TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour
 
 // Compared against when the email is unknown, so a login takes the same time either way
 // (otherwise response timing would reveal which emails are registered).
@@ -17,6 +34,17 @@ const DUMMY_HASH = bcrypt.hashSync('dummy-password-for-timing', BCRYPT_COST);
 function isDuplicateKeyError(err: unknown): boolean {
   return typeof err === 'object' && err !== null && (err as { code?: number }).code === 11000;
 }
+
+function sha256(value: string): string {
+  return createHash('sha256').update(value).digest('hex');
+}
+
+/** Sends an email without making the request wait for it; failures are logged, not shown to the user. */
+function sendInBackground(message: Parameters<typeof mailer.send>[0]) {
+  mailer.send(message).catch((err: unknown) => logger.error('Failed to send email:', err));
+}
+
+// --- Email + password --------------------------------------------------------------------
 
 export async function register(_req: Request, res: Response) {
   const { name, email, password } = res.locals.validated.body as RegisterInput;
@@ -44,10 +72,11 @@ export async function login(_req: Request, res: Response) {
   const { email, password } = res.locals.validated.body as LoginInput;
 
   const user = await UserModel.findOne({ email }).select('+passwordHash');
+  // Google-only users have no password hash: they also fall through to the dummy comparison.
   const passwordMatches = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
 
-  if (!user || !passwordMatches) {
-    throw ApiError.unauthorized(INVALID_CREDENTIALS);
+  if (!user?.passwordHash || !passwordMatches) {
+    throw new ApiError(401, 'Invalid email or password', 'INVALID_CREDENTIALS');
   }
 
   setAuthCookie(res, signToken(user.id));
@@ -61,4 +90,127 @@ export function logout(_req: Request, res: Response) {
 
 export function me(req: Request, res: Response) {
   sendSuccess(res, { user: req.user });
+}
+
+// --- Forgot / reset password -------------------------------------------------------------
+
+const FORGOT_PASSWORD_MESSAGE = 'If an account exists for this email, we sent a link to reset the password.';
+
+export async function forgotPassword(_req: Request, res: Response) {
+  const { email } = res.locals.validated.body as ForgotPasswordInput;
+
+  const user = await UserModel.findOne({ email });
+  if (user) {
+    // The raw token goes only into the email; the database keeps its hash, so a leaked
+    // database cannot be used to reset anyone's password.
+    const token = randomBytes(32).toString('hex');
+    user.passwordResetTokenHash = sha256(token);
+    user.passwordResetExpires = new Date(Date.now() + RESET_TOKEN_TTL_MS);
+    await user.save();
+
+    const link = `${env.CLIENT_URL}/reset-password?token=${token}`;
+    sendInBackground(passwordResetEmail(user.email, user.name, link));
+  }
+
+  // Same answer whether or not the account exists, so this cannot be used to find registered emails.
+  sendSuccess(res, { message: FORGOT_PASSWORD_MESSAGE });
+}
+
+export async function resetPassword(_req: Request, res: Response) {
+  const { token, password } = res.locals.validated.body as ResetPasswordInput;
+
+  const user = await UserModel.findOne({
+    passwordResetTokenHash: sha256(token),
+    passwordResetExpires: { $gt: new Date() },
+  });
+  if (!user) {
+    throw new ApiError(400, 'This reset link is invalid or has expired. Please request a new one.', 'INVALID_RESET_TOKEN');
+  }
+
+  user.passwordHash = await bcrypt.hash(password, BCRYPT_COST);
+  user.passwordResetTokenHash = undefined; // one-time use
+  user.passwordResetExpires = undefined;
+  user.passwordChangedAt = new Date(); // logs out every existing session (see requireAuth)
+  await user.save();
+
+  clearAuthCookie(res);
+  sendInBackground(passwordChangedEmail(user.email, user.name));
+  sendSuccess(res, { message: 'Your password has been reset. You can now log in.' });
+}
+
+// --- Continue with Google ----------------------------------------------------------------
+
+function redirectToLogin(res: Response, error: string) {
+  res.redirect(`${env.CLIENT_URL}/login?error=${error}`);
+}
+
+function safeEqual(a: string, b: string): boolean {
+  const ab = Buffer.from(a);
+  const bb = Buffer.from(b);
+  return ab.length === bb.length && timingSafeEqual(ab, bb);
+}
+
+/** Google names can be missing, 1 character or very long; the User model needs 2–50 characters. */
+function displayName(name: string | undefined, email: string): string {
+  const candidate = (name ?? '').trim() || email.split('@')[0]!;
+  const trimmed = candidate.slice(0, 50);
+  return trimmed.length >= 2 ? trimmed : 'DevTrack user';
+}
+
+/** Step 1: GET /auth/google -> send the browser to Google's account picker. */
+export function googleStart(_req: Request, res: Response) {
+  if (!isGoogleConfigured()) return redirectToLogin(res, 'google_not_configured');
+
+  const state = randomBytes(16).toString('hex');
+  setOAuthStateCookie(res, state);
+  res.redirect(google.getAuthUrl(state));
+}
+
+/** Step 2: Google redirects back to GET /auth/google/callback?code=...&state=... */
+export async function googleCallback(req: Request, res: Response) {
+  const { code, state, error } = req.query;
+  const expectedState: unknown = req.cookies?.[OAUTH_STATE_COOKIE_NAME];
+  clearOAuthStateCookie(res);
+
+  if (error === 'access_denied') return redirectToLogin(res, 'google_cancelled');
+  if (
+    typeof code !== 'string' ||
+    typeof state !== 'string' ||
+    typeof expectedState !== 'string' ||
+    !safeEqual(state, expectedState)
+  ) {
+    return redirectToLogin(res, 'google_failed');
+  }
+
+  let profile;
+  try {
+    profile = await google.getProfile(code);
+  } catch (err) {
+    logger.error('Google sign-in failed:', err);
+    return redirectToLogin(res, 'google_failed');
+  }
+
+  // Only trust emails Google has verified, otherwise someone could claim another person's address.
+  if (!profile.emailVerified) return redirectToLogin(res, 'google_email_unverified');
+
+  let user = await UserModel.findOne({ googleId: profile.googleId });
+  if (!user) {
+    user = await UserModel.findOne({ email: profile.email });
+    if (user) {
+      // Existing email + password account: link Google to it so both ways of logging in work.
+      user.googleId = profile.googleId;
+      user.avatarUrl ??= profile.avatarUrl ?? null;
+      await user.save();
+    } else {
+      user = await UserModel.create({
+        name: displayName(profile.name, profile.email),
+        email: profile.email,
+        googleId: profile.googleId,
+        avatarUrl: profile.avatarUrl ?? null,
+      });
+    }
+  }
+
+  setAuthCookie(res, signToken(user.id));
+  res.redirect(`${env.CLIENT_URL}/app`);
 }

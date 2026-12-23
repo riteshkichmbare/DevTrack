@@ -20,8 +20,13 @@ export const requireAuth: RequestHandler = async (req, _res, next) => {
   const payload = typeof token === 'string' ? verifyToken(token) : null;
   if (!payload) return next(ApiError.unauthorized());
 
-  const user = await UserModel.findById(payload.sub);
+  const user = await UserModel.findById(payload.sub).select('+passwordChangedAt');
   if (!user) return next(ApiError.unauthorized());
+
+  // A token issued before the last password reset belongs to an old session: reject it.
+  if (user.passwordChangedAt && payload.iat < Math.floor(user.passwordChangedAt.getTime() / 1000)) {
+    return next(ApiError.unauthorized('Your session has expired, please log in again'));
+  }
 
   req.user = user;
   next();

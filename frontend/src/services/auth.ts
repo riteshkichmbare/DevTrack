@@ -1,4 +1,4 @@
-import { api, ApiRequestError } from './api';
+import { api, ApiRequestError, BASE_URL } from './api';
 import type { LoginInput, RegisterInput, User } from '@/types/auth';
 
 type UserResponse = { user: User };
@@ -27,3 +27,22 @@ export async function getMe(): Promise<User | null> {
     throw err;
   }
 }
+
+type MessageResponse = { message: string };
+
+/** Always succeeds for a valid email (the server never reveals whether the account exists). */
+export async function forgotPassword(email: string): Promise<string> {
+  const data = await api<MessageResponse>('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) });
+  return data.message;
+}
+
+export async function resetPassword(token: string, password: string): Promise<string> {
+  const data = await api<MessageResponse>('/auth/reset-password', {
+    method: 'POST',
+    body: JSON.stringify({ token, password }),
+  });
+  return data.message;
+}
+
+/** A full-page navigation (not fetch): the server redirects to Google and back to /app. */
+export const GOOGLE_SIGN_IN_URL = `${BASE_URL}/auth/google`;

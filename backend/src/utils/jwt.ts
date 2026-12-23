@@ -3,6 +3,7 @@ import { env } from '../config/env.js';
 
 export interface AuthTokenPayload {
   sub: string; // user id
+  iat: number; // issued at, in seconds
 }
 
 export function signToken(userId: string): string {
@@ -17,8 +18,10 @@ export function signToken(userId: string): string {
 export function verifyToken(token: string): AuthTokenPayload | null {
   try {
     const payload = jwt.verify(token, env.JWT_SECRET, { algorithms: ['HS256'] });
-    if (typeof payload === 'string' || typeof payload.sub !== 'string') return null;
-    return { sub: payload.sub };
+    if (typeof payload === 'string' || typeof payload.sub !== 'string' || typeof payload.iat !== 'number') {
+      return null;
+    }
+    return { sub: payload.sub, iat: payload.iat };
   } catch {
     return null;
   }

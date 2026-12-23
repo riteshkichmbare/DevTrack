@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Loader2 } from 'lucide-react';
@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label';
 import { PasswordInput } from '@/components/PasswordInput';
 import { FieldError } from '@/components/FieldError';
 import { FormError } from '@/components/FormError';
+import { GOOGLE_ERROR_MESSAGES, GoogleSignIn } from '@/components/GoogleSignIn';
 import { AuthCard } from '@/layouts/AuthCard';
 import { useLogin } from '@/hooks/useAuth';
 import { loginSchema, type LoginFormValues } from '@/lib/validation';
@@ -20,15 +21,22 @@ export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const from = (location.state as { from?: string } | null)?.from ?? '/app';
+  const [searchParams] = useSearchParams();
   const loginMutation = useLogin();
-  const [formError, setFormError] = useState<string | null>(null);
+  // The server's Google callback redirects here with ?error=... when Google sign-in fails.
+  const googleError = GOOGLE_ERROR_MESSAGES[searchParams.get('error') ?? ''] ?? null;
+  const [formError, setFormError] = useState<string | null>(googleError);
 
   const {
     register,
     handleSubmit,
     setError,
     formState: { errors },
-  } = useForm<LoginFormValues>({ resolver: zodResolver(loginSchema), defaultValues: { email: '', password: '' } });
+  } = useForm<LoginFormValues>({
+    resolver: zodResolver(loginSchema),
+    defaultValues: { email: '', password: '' },
+    mode: 'onTouched', // check each field when the user leaves it, then on every change
+  });
 
   const onSubmit = handleSubmit(async (values) => {
     setFormError(null);
@@ -61,6 +69,8 @@ export function LoginPage() {
       <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
         <FormError message={formError} />
 
+        <GoogleSignIn />
+
         <div className="flex flex-col gap-2">
           <Label htmlFor="email">Email</Label>
           <Input
@@ -76,7 +86,15 @@ export function LoginPage() {
         </div>
 
         <div className="flex flex-col gap-2">
-          <Label htmlFor="password">Password</Label>
+          <div className="flex items-center justify-between">
+            <Label htmlFor="password">Password</Label>
+            <Link
+              to="/forgot-password"
+              className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+            >
+              Forgot password?
+            </Link>
+          </div>
           <PasswordInput
             id="password"
             autoComplete="current-password"

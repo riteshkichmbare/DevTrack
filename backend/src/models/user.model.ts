@@ -3,19 +3,33 @@ import { Schema, model, type HydratedDocument, type InferSchemaType } from 'mong
 const userSchema = new Schema(
   {
     name: { type: String, required: true, trim: true, minlength: 2, maxlength: 50 },
-    email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    email: { type: String, required: true, unique: true, lowercase: true, trim: true, maxlength: 254 },
+    // Not required: users who sign up with Google have no password until they set one with "Forgot password".
     // select: false -> never returned by queries unless explicitly requested with .select('+passwordHash')
-    passwordHash: { type: String, required: true, select: false },
+    passwordHash: { type: String, select: false },
+    // Google account id ("sub" claim). sparse: the unique rule ignores users without one.
+    googleId: { type: String, unique: true, sparse: true, select: false },
+    avatarUrl: { type: String, default: null },
+
+    // Password reset: only the SHA-256 hash of the emailed token is stored.
+    passwordResetTokenHash: { type: String, select: false },
+    passwordResetExpires: { type: Date, select: false },
+    // Tokens issued before this moment are rejected (logs out other sessions after a password reset).
+    passwordChangedAt: { type: Date, select: false },
   },
   {
     timestamps: true,
     toJSON: {
-      // Shape every user sent to the client: `id` instead of `_id`, and never the password hash.
+      // Shape every user sent to the client: `id` instead of `_id`, and never secrets.
       transform: (_doc, ret: Record<string, unknown>) => {
         ret.id = String(ret._id);
         delete ret._id;
         delete ret.__v;
         delete ret.passwordHash;
+        delete ret.googleId;
+        delete ret.passwordResetTokenHash;
+        delete ret.passwordResetExpires;
+        delete ret.passwordChangedAt;
         return ret;
       },
     },

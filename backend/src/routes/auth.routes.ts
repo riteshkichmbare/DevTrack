@@ -1,13 +1,27 @@
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
-import { login, logout, me, register } from '../controllers/auth.controller.js';
+import {
+  forgotPassword,
+  googleCallback,
+  googleStart,
+  login,
+  logout,
+  me,
+  register,
+  resetPassword,
+} from '../controllers/auth.controller.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { validate } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { env } from '../config/env.js';
-import { loginSchema, registerSchema } from '../validators/auth.validators.js';
+import {
+  forgotPasswordSchema,
+  loginSchema,
+  registerSchema,
+  resetPasswordSchema,
+} from '../validators/auth.validators.js';
 
-// Stricter limit on credential endpoints to slow down password guessing.
+// Stricter limit on credential endpoints to slow down password guessing and email spam.
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 10,
@@ -26,5 +40,12 @@ router.post('/register', authLimiter, validate({ body: registerSchema }), asyncH
 router.post('/login', authLimiter, validate({ body: loginSchema }), asyncHandler(login));
 router.post('/logout', logout);
 router.get('/me', requireAuth, me);
+
+router.post('/forgot-password', authLimiter, validate({ body: forgotPasswordSchema }), asyncHandler(forgotPassword));
+router.post('/reset-password', authLimiter, validate({ body: resetPasswordSchema }), asyncHandler(resetPassword));
+
+// Browser navigations (not fetch calls): they answer with redirects.
+router.get('/google', googleStart);
+router.get('/google/callback', asyncHandler(googleCallback));
 
 export default router;
