@@ -11,51 +11,58 @@ questions with an optional AI assistant.
 
 | Part | Stack |
 |---|---|
-| Client | React, TypeScript, Vite, Tailwind CSS, React Router, TanStack Query |
-| Server | Node.js, Express 5, TypeScript, MongoDB + Mongoose, Zod |
+| Frontend | React, TypeScript, Vite, Tailwind CSS, React Router, TanStack Query |
+| Backend | Node.js, Express 5, TypeScript, MongoDB + Mongoose, Zod |
 | Testing | Vitest, Supertest |
 
-## Project structure
+## Project structure (MVC)
 
 ```text
-devtrack/
-├── client/                 React app (Vite)
+DevTrack/
+├── frontend/               V – View (React)
 │   └── src/
-│       ├── components/     shared UI components
-│       ├── features/       feature code: auth, projects, tasks, github, risks, ...
-│       ├── layouts/        PublicLayout, AppLayout
-│       ├── pages/          route pages
-│       ├── services/api.ts fetch wrapper for /api/v1
-│       └── router.tsx      routes
-├── server/                 Express API (MVC)
+│       ├── components/     reusable UI pieces
+│       ├── layouts/        page shells (header, sidebar)
+│       ├── pages/          one file per page
+│       ├── services/       API calls to the backend
+│       ├── router.tsx      routes
+│       └── main.tsx        entry point
+│
+├── backend/                M + C – API (Express)
 │   ├── src/
-│   │   ├── models/         M – Mongoose schemas (User, Organization, Task, ...)
-│   │   ├── controllers/    C – handle request/response, call services
-│   │   ├── routes/         URL → middleware → controller (index.ts mounts all)
-│   │   ├── services/       business logic (Reality Check, risk rules, GitHub sync)
-│   │   ├── validators/     Zod schemas for request input
-│   │   ├── middleware/     auth, role checks, validation, errors
-│   │   ├── config/         env validation, database
-│   │   ├── jobs/           scheduled sync, risk detection
-│   │   ├── sockets/        Socket.IO (later)
-│   │   ├── utils/          ApiError, response helpers, logger
-│   │   ├── app.ts          Express app (exported for tests)
+│   │   ├── models/         M – Mongoose schemas
+│   │   ├── controllers/    C – request handling and logic
+│   │   ├── routes/         URL → controller (index.ts mounts all under /api/v1)
+│   │   ├── middleware/     auth, validation, error handling
+│   │   ├── config/         environment variables, database
+│   │   ├── utils/          helpers
+│   │   ├── app.ts          Express app
 │   │   └── server.ts       entry point
 │   └── tests/
-└── docs/
+│
+├── docs/
+└── package.json            runs frontend and backend together
 ```
+
+### How a request flows
+
+```text
+Frontend (View) → routes/ → middleware/ → controllers/ → models/ → MongoDB
+                                               ↓
+                                      JSON response → Frontend
+```
+
+File naming: `task.model.ts`, `task.controller.ts`, `task.routes.ts`.
 
 ## Getting started
 
 Requirements: Node.js 20+ and a MongoDB database (local, or a free MongoDB Atlas cluster).
 
-```bash
+```powershell
 npm install
-cp server/.env.example server/.env    # then fill in MONGODB_URI and JWT_SECRET
-npm run dev                           # starts server (:5000) and client (:5173)
+Copy-Item backend/.env.example backend/.env   # then fill in MONGODB_URI and JWT_SECRET
+npm run dev                                   # backend :5000, frontend :5173
 ```
-
-On Windows PowerShell use `Copy-Item server/.env.example server/.env` instead of `cp`.
 
 Open http://localhost:5173. The landing page shows whether the API and database are reachable.
 
@@ -63,25 +70,12 @@ Open http://localhost:5173. The landing page shows whether the API and database 
 
 | Command | What it does |
 |---|---|
-| `npm run dev` | Run server and client together |
-| `npm test` | Run server tests |
+| `npm run dev` | Run backend and frontend together |
+| `npm run dev:backend` | Run only the backend |
+| `npm run dev:frontend` | Run only the frontend |
+| `npm test` | Run backend tests |
 | `npm run typecheck` | Type-check both apps |
 | `npm run build` | Production build of both apps |
-
-## Architecture (MVC)
-
-The **View** is the React client. The server holds Models and Controllers:
-
-```text
-Request → routes/ → middleware/ (auth, validate) → controllers/ → services/ → models/ → MongoDB
-```
-
-- **Routes** only map URLs to controllers.
-- **Controllers** stay thin: read input, call a service, send the response.
-- **Services** hold business logic so it can be reused by controllers, jobs and webhooks.
-- **Models** define data shape and indexes. Every organization-owned model has an `orgId`.
-
-File naming: `task.model.ts`, `task.controller.ts`, `task.routes.ts`, `task.service.ts`, `task.validator.ts`.
 
 ## API conventions
 
