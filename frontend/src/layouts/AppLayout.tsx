@@ -1,33 +1,45 @@
 import { NavLink, Outlet } from 'react-router-dom';
+import { LayoutDashboard } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { UserMenu } from '@/components/UserMenu';
 
 const navItems = [
-  { to: '/app', label: 'Dashboard' },
+  { to: '/app', label: 'Dashboard', icon: LayoutDashboard },
   // Projects, Risk Radar, Assistant, Settings... are added as modules are built.
 ];
 
 export function AppLayout() {
   return (
-    <div className="flex min-h-screen">
-      <aside className="w-60 shrink-0 border-r border-slate-200 bg-white p-4">
-        <div className="mb-6 text-lg font-bold tracking-tight">DevTrack</div>
+    <div className="flex min-h-screen bg-muted/40">
+      <aside className="w-60 shrink-0 border-r bg-background p-4">
+        <div className="mb-6 px-3 text-lg font-bold tracking-tight">DevTrack</div>
         <nav className="flex flex-col gap-1 text-sm">
-          {navItems.map((item) => (
+          {navItems.map(({ to, label, icon: Icon }) => (
             <NavLink
-              key={item.to}
-              to={item.to}
+              key={to}
+              to={to}
               end
               className={({ isActive }) =>
-                `rounded-md px-3 py-2 ${isActive ? 'bg-slate-100 font-medium' : 'text-slate-600 hover:bg-slate-50'}`
+                cn(
+                  'flex items-center gap-2 rounded-md px-3 py-2 transition-colors',
+                  isActive ? 'bg-accent font-medium text-accent-foreground' : 'text-muted-foreground hover:bg-accent/50',
+                )
               }
             >
-              {item.label}
+              <Icon className="size-4" />
+              {label}
             </NavLink>
           ))}
         </nav>
       </aside>
-      <main className="flex-1 p-8">
-        <Outlet />
-      </main>
+      <div className="flex flex-1 flex-col">
+        <header className="flex h-14 items-center justify-end border-b bg-background px-6">
+          <UserMenu />
+        </header>
+        <main className="flex-1 p-8">
+          <Outlet />
+        </main>
+      </div>
     </div>
   );
 }
