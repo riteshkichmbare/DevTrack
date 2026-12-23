@@ -4,7 +4,7 @@ import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { rateLimit } from 'express-rate-limit';
 import { env } from './config/env.js';
-import { apiRouter } from './routes.js';
+import apiRouter from './routes/index.js';
 import { errorHandler, notFound } from './middleware/errorHandler.js';
 
 export function createApp() {

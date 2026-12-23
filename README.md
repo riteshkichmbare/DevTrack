@@ -27,15 +27,18 @@ devtrack/
 │       ├── pages/          route pages
 │       ├── services/api.ts fetch wrapper for /api/v1
 │       └── router.tsx      routes
-├── server/                 Express API
+├── server/                 Express API (MVC)
 │   ├── src/
+│   │   ├── models/         M – Mongoose schemas (User, Organization, Task, ...)
+│   │   ├── controllers/    C – handle request/response, call services
+│   │   ├── routes/         URL → middleware → controller (index.ts mounts all)
+│   │   ├── services/       business logic (Reality Check, risk rules, GitHub sync)
+│   │   ├── validators/     Zod schemas for request input
+│   │   ├── middleware/     auth, role checks, validation, errors
 │   │   ├── config/         env validation, database
-│   │   ├── middleware/     error handler, validation
-│   │   ├── modules/        one folder per feature (auth, organizations, tasks, ...)
 │   │   ├── jobs/           scheduled sync, risk detection
 │   │   ├── sockets/        Socket.IO (later)
 │   │   ├── utils/          ApiError, response helpers, logger
-│   │   ├── routes.ts       mounts module routers under /api/v1
 │   │   ├── app.ts          Express app (exported for tests)
 │   │   └── server.ts       entry point
 │   └── tests/
@@ -64,6 +67,21 @@ Open http://localhost:5173. The landing page shows whether the API and database 
 | `npm test` | Run server tests |
 | `npm run typecheck` | Type-check both apps |
 | `npm run build` | Production build of both apps |
+
+## Architecture (MVC)
+
+The **View** is the React client. The server holds Models and Controllers:
+
+```text
+Request → routes/ → middleware/ (auth, validate) → controllers/ → services/ → models/ → MongoDB
+```
+
+- **Routes** only map URLs to controllers.
+- **Controllers** stay thin: read input, call a service, send the response.
+- **Services** hold business logic so it can be reused by controllers, jobs and webhooks.
+- **Models** define data shape and indexes. Every organization-owned model has an `orgId`.
+
+File naming: `task.model.ts`, `task.controller.ts`, `task.routes.ts`, `task.service.ts`, `task.validator.ts`.
 
 ## API conventions
 
