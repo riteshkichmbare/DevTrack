@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label';
 import { PasswordInput } from '@/components/PasswordInput';
 import { FieldError } from '@/components/FieldError';
 import { FormError } from '@/components/FormError';
+import { GoogleSignIn } from '@/components/GoogleSignIn';
 import { AuthCard } from '@/layouts/AuthCard';
 import { useRegister } from '@/hooks/useAuth';
 import { registerSchema, type RegisterFormValues } from '@/lib/validation';
@@ -30,6 +31,7 @@ export function RegisterPage() {
   } = useForm<RegisterFormValues>({
     resolver: zodResolver(registerSchema),
     defaultValues: { name: '', email: '', password: '', confirmPassword: '' },
+    mode: 'onTouched', // check each field when the user leaves it, then on every change
   });
 
   const onSubmit = handleSubmit(async ({ name, email, password }) => {
@@ -66,6 +68,8 @@ export function RegisterPage() {
     >
       <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
         <FormError message={formError} />
+
+        <GoogleSignIn />
 
         <div className="flex flex-col gap-2">
           <Label htmlFor="name">Full name</Label>

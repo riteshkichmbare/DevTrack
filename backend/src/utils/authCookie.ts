@@ -20,3 +20,23 @@ export function setAuthCookie(res: Response, token: string) {
 export function clearAuthCookie(res: Response) {
   res.clearCookie(AUTH_COOKIE_NAME, baseOptions);
 }
+
+// --- Google sign-in "state" cookie ---------------------------------------------------------
+// A random value we send to Google and expect back unchanged in the callback. It proves the
+// callback belongs to a sign-in that THIS browser started (protects against login CSRF).
+export const OAUTH_STATE_COOKIE_NAME = 'devtrack_oauth_state';
+
+const oauthStateOptions: CookieOptions = {
+  httpOnly: true,
+  secure: isProduction,
+  sameSite: 'lax', // sent on the top-level redirect back from Google
+  path: '/api/v1/auth/google',
+};
+
+export function setOAuthStateCookie(res: Response, state: string) {
+  res.cookie(OAUTH_STATE_COOKIE_NAME, state, { ...oauthStateOptions, maxAge: 10 * 60 * 1000 });
+}
+
+export function clearOAuthStateCookie(res: Response) {
+  res.clearCookie(OAUTH_STATE_COOKIE_NAME, oauthStateOptions);
+}

@@ -4,9 +4,111 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Know what your team planned, what actually happened, and what needs attention." />
+    <meta name="theme-color" content="#5b21b6" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="alternate icon" type="image/jpeg" href="/logo.jpg" />
+    <link rel="apple-touch-icon" href="/logo.jpg" />
+    <link rel="preload" as="image" href="/logo.jpg" />
     <title>DevTrack</title>
+    <!--
+      Splash screen styles live here (not in index.css) so the splash appears
+      instantly, before any JavaScript or CSS bundle has loaded.
+    -->
+    <style>
+      #splash {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 20px;
+        background: #ffffff;
+        transition: opacity 0.45s ease, visibility 0.45s ease;
+      }
+      #splash.splash-hide {
+        opacity: 0;
+        visibility: hidden;
+      }
+      #splash .splash-logo {
+        width: 152px;
+        height: 152px;
+        margin-bottom: 4px;
+        overflow: hidden;
+        border-radius: 50%;
+        background: #ffffff;
+        box-shadow: 0 0 0 1px #ddd6fe, 0 0 0 8px #f5f3ff, 0 18px 50px -10px rgba(124, 58, 237, 0.5);
+        animation: splash-in 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both, splash-float 2.4s ease-in-out 0.7s infinite;
+      }
+      #splash .splash-logo img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        transform: scale(1.12); /* the logo image has white padding around the mark */
+      }
+      #splash .splash-name {
+        margin: 0;
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        font-size: 28px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        background: linear-gradient(90deg, #3b0fa3, #7c3aed, #a855f7);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+        animation: splash-in 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) 0.15s both;
+      }
+      #splash .splash-tagline {
+        margin: -12px 0 0;
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        font-size: 14px;
+        color: #6b7280;
+        animation: splash-in 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) 0.3s both;
+      }
+      #splash .splash-bar {
+        position: relative;
+        width: 140px;
+        height: 3px;
+        margin-top: 8px;
+        overflow: hidden;
+        border-radius: 999px;
+        background: #ede9fe;
+      }
+      #splash .splash-bar::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        width: 40%;
+        border-radius: inherit;
+        background: linear-gradient(90deg, #5b21b6, #a855f7);
+        animation: splash-bar 1.1s ease-in-out infinite;
+      }
+      @keyframes splash-in {
+        from { opacity: 0; transform: translateY(12px) scale(0.92); }
+        to { opacity: 1; transform: none; }
+      }
+      @keyframes splash-float {
+        0%, 100% { transform: translateY(0); }
+        50% { transform: translateY(-6px); }
+      }
+      @keyframes splash-bar {
+        from { transform: translateX(-100%); }
+        to { transform: translateX(250%); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #splash *, #splash *::after { animation: none !important; }
+      }
+    </style>
   </head>
   <body>
+    <div id="splash" role="status" aria-live="polite" aria-label="Loading DevTrack">
+      <div class="splash-logo"><img src="/logo.jpg" alt="DevTrack logo" /></div>
+      <p class="splash-name">DevTrack</p>
+      <p class="splash-tagline">Your development team's intelligence layer</p>
+      <div class="splash-bar" aria-hidden="true"></div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

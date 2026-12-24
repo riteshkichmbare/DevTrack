@@ -1,5 +1,6 @@
 import { Link, Outlet } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
+import { LogoWithName } from '@/components/Logo';
 import { useAuth } from '@/hooks/useAuth';
 
 export function PublicLayout() {
@@ -9,7 +10,9 @@ export function PublicLayout() {
     <div className="flex min-h-screen flex-col bg-background">
       <header className="border-b">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
-          <Link to="/" className="text-lg font-bold tracking-tight">DevTrack</Link>
+          <Link to="/" aria-label="DevTrack home">
+            <LogoWithName size={34} />
+          </Link>
           <nav className="flex items-center gap-2">
             {isLoggedIn ? (
               <Button asChild>

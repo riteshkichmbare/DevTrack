@@ -1,6 +1,7 @@
-import { NavLink, Outlet } from 'react-router-dom';
+import { Link, NavLink, Outlet } from 'react-router-dom';
 import { LayoutDashboard } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { LogoWithName } from '@/components/Logo';
 import { UserMenu } from '@/components/UserMenu';
 
 const navItems = [
@@ -12,7 +13,9 @@ export function AppLayout() {
   return (
     <div className="flex min-h-screen bg-muted/40">
       <aside className="w-60 shrink-0 border-r bg-background p-4">
-        <div className="mb-6 px-3 text-lg font-bold tracking-tight">DevTrack</div>
+        <Link to="/app" className="mb-6 flex px-2" aria-label="DevTrack dashboard">
+          <LogoWithName size={32} />
+        </Link>
         <nav className="flex flex-col gap-1 text-sm">
           {navItems.map(({ to, label, icon: Icon }) => (
             <NavLink
