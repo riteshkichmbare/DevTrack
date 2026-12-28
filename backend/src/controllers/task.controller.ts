@@ -1,14 +1,13 @@
 import type { Request, Response } from 'express';
 import type { Types } from 'mongoose';
 import { CommentModel } from '../models/comment.model.js';
-import { LabelModel } from '../models/label.model.js';
 import { ProjectModel, type ProjectDocument } from '../models/project.model.js';
-import { TaskModel, type TaskDocument, type TaskStatus } from '../models/task.model.js';
+import { TASK_STATUSES, TaskModel, type TaskDocument, type TaskStatus } from '../models/task.model.js';
 import { ApiError } from '../utils/ApiError.js';
 import { sendSuccess } from '../utils/apiResponse.js';
 import { canDeleteTask, isProjectMember } from '../utils/projectPermissions.js';
 import { PUBLIC_USER_FIELDS, toPersonOrNull } from '../utils/publicUser.js';
-import { POSITION_GAP, positionAtEnd, positionBetween } from '../utils/taskPosition.js';
+import { MIN_GAP, POSITION_GAP, positionAtEnd, positionBetween } from '../utils/taskPosition.js';
 import { runInTransaction } from '../utils/transaction.js';
 import {
   TASK_KEY_PATTERN,
@@ -17,16 +16,14 @@ import {
   type MoveTaskInput,
   type UpdateTaskInput,
 } from '../validators/task.validators.js';
+import { commentToResponse } from './comment.controller.js';
 
 // --- Helpers -------------------------------------------------------------------------------
 
 const TASK_POPULATE = [
   { path: 'assignee', select: PUBLIC_USER_FIELDS },
   { path: 'createdBy', select: PUBLIC_USER_FIELDS },
-  { path: 'labels', select: 'name color' },
 ];
-
-type PopulatedLabel = { _id: Types.ObjectId; name: string; color: string };
 
 /** The id of a reference, whether it is populated or not. */
 function idOf(value: unknown): string {
@@ -40,28 +37,31 @@ function toDay(date: Date | null | undefined): string | null {
 
 /** The task as the client sees it. Call after populating TASK_POPULATE. */
 export function taskToResponse(task: TaskDocument, project: ProjectDocument, req: Request) {
-  const labels = (task.labels as unknown as (PopulatedLabel | null)[])
-    .filter((l): l is PopulatedLabel => Boolean(l && typeof l === 'object' && 'name' in l))
-    .map((l) => ({ id: String(l._id), name: l.name, color: l.color }));
+  const createdBy = toPersonOrNull(task.createdBy) ?? {
+    userId: idOf(task.createdBy),
+    name: 'Former member',
+    email: '',
+    avatarUrl: null,
+  };
 
   return {
     id: String(task._id),
-    key: `${project.key}-${task.number}`,
-    number: task.number,
     projectId: String(task.project),
     organizationId: String(task.organization),
+    key: `${project.key}-${task.number}`,
+    number: task.number,
     title: task.title,
     description: task.description ?? '',
     status: task.status,
     priority: task.priority,
-    assignee: toPersonOrNull(task.assignee),
-    labels,
-    dueDate: toDay(task.dueDate),
     position: task.position,
+    assignee: toPersonOrNull(task.assignee),
+    dueDate: toDay(task.dueDate),
+    labels: [...task.labels],
+    createdBy,
+    commentCount: task.commentCount,
     completedAt: task.completedAt ?? null,
     statusChangedAt: task.statusChangedAt ?? null,
-    commentCount: task.commentCount,
-    createdBy: toPersonOrNull(task.createdBy),
     createdAt: task.createdAt,
     updatedAt: task.updatedAt,
     canDelete: canDeleteTask(req.membership!.role, req.user!._id, project, { createdBy: idOf(task.createdBy) }),
@@ -79,15 +79,6 @@ function assertAssignable(project: ProjectDocument, userId: string) {
   }
 }
 
-/** Every label must belong to this project. Returns the ids without duplicates. */
-async function assertProjectLabels(project: ProjectDocument, labelIds: string[]): Promise<string[]> {
-  const unique = [...new Set(labelIds)];
-  if (unique.length === 0) return unique;
-  const count = await LabelModel.countDocuments({ _id: { $in: unique }, project: project._id });
-  if (count !== unique.length) throw ApiError.badRequest('Labels must belong to this project');
-  return unique;
-}
-
 /** Highest position in a column (or null if it is empty), ignoring `exceptId`. */
 async function lastPosition(projectId: Types.ObjectId, status: TaskStatus, exceptId?: Types.ObjectId) {
   const last = await TaskModel.findOne({ project: projectId, status, ...(exceptId && { _id: { $ne: exceptId } }) })
@@ -96,17 +87,17 @@ async function lastPosition(projectId: Types.ObjectId, status: TaskStatus, excep
   return last?.position ?? null;
 }
 
-/** Status change: records when it happened, and when the task was finished (Month 3 rules use both). */
+/** Status change: records when it happened, and when the task was completed (dashboard and Month 3 rules). */
 function applyStatus(task: TaskDocument, status: TaskStatus) {
   if (task.status === status) return;
   task.status = status;
   task.statusChangedAt = new Date();
-  task.completedAt = status === 'done' ? new Date() : null;
+  task.completedAt = status === 'completed' ? new Date() : null;
 }
 
-/** Renumbers a column 1000, 2000, 3000... in its current order (when midpoints run out of room). */
-async function renumberColumn(projectId: Types.ObjectId, status: TaskStatus, exceptId: Types.ObjectId) {
-  const tasks = await TaskModel.find({ project: projectId, status, _id: { $ne: exceptId } })
+/** Renumbers a column 1000, 2000, 3000... in its current order (when positions get too close). */
+async function renumberColumn(projectId: Types.ObjectId, status: TaskStatus, exceptId?: Types.ObjectId) {
+  const tasks = await TaskModel.find({ project: projectId, status, ...(exceptId && { _id: { $ne: exceptId } }) })
     .sort({ position: 1, number: 1 })
     .select('_id');
   if (tasks.length === 0) return;
@@ -117,9 +108,20 @@ async function renumberColumn(projectId: Types.ObjectId, status: TaskStatus, exc
   );
 }
 
+/** True if a neighbour of `task` in its column sits closer than MIN_GAP (or at the same position). */
+async function tooCloseToNeighbour(task: TaskDocument): Promise<boolean> {
+  const near = await TaskModel.exists({
+    project: task.project,
+    status: task.status,
+    _id: { $ne: task._id },
+    position: { $gt: task.position - MIN_GAP, $lt: task.position + MIN_GAP },
+  });
+  return Boolean(near);
+}
+
 /**
- * Where to drop `task` in column `status`: between the task `beforeId` (above) and `afterId` (below).
- * Only one is needed; the other neighbour is looked up. Returns null when there is no room left.
+ * Where to drop `task` in column `status` for /move: between `beforeId` (above) and `afterId`
+ * (below). Only one is needed; the other neighbour is looked up. Null when there is no room left.
  */
 async function dropPosition(task: TaskDocument, input: MoveTaskInput): Promise<number | null> {
   const column = { project: task.project, status: input.status };
@@ -157,9 +159,23 @@ function escapeRegex(text: string) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+const STATUS_ORDER = new Map(TASK_STATUSES.map((s, i) => [s, i]));
+
+/** Midnight UTC today. A task is overdue when its due day is before this. */
+function startOfTodayUtc(now = new Date()) {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+}
+
+/** Monday 00:00 UTC of the current week. */
+function startOfWeekUtc(now = new Date()) {
+  const day = startOfTodayUtc(now);
+  day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7));
+  return day;
+}
+
 // --- Handlers ------------------------------------------------------------------------------
 
-/** GET /projects/:projectId/tasks: the whole board, in column order. */
+/** GET /projects/:projectId/tasks: the whole board, sorted by status (board order) then position. */
 export async function listTasks(req: Request, res: Response) {
   const query = res.locals.validated.query as ListTasksQuery;
   const project = req.project!;
@@ -170,7 +186,7 @@ export async function listTasks(req: Request, res: Response) {
   if (query.assignee === 'me') filter.assignee = req.user!._id;
   else if (query.assignee === 'none') filter.assignee = null;
   else if (query.assignee) filter.assignee = query.assignee;
-  if (query.label) filter.labels = query.label;
+  if (query.label) filter.labels = { $regex: `^${escapeRegex(query.label)}$`, $options: 'i' };
   if (query.q) {
     // "login", "42" or "DT-42"
     const or: Record<string, unknown>[] = [{ title: { $regex: escapeRegex(query.q), $options: 'i' } }];
@@ -179,7 +195,12 @@ export async function listTasks(req: Request, res: Response) {
     filter.$or = or;
   }
 
-  const tasks = await TaskModel.find(filter).sort({ position: 1, number: 1 }).limit(1000).populate(TASK_POPULATE);
+  // Not paginated: the board needs every task. The cap only protects the server.
+  const tasks = await TaskModel.find(filter).limit(5000).populate(TASK_POPULATE);
+  tasks.sort(
+    (a, b) =>
+      STATUS_ORDER.get(a.status)! - STATUS_ORDER.get(b.status)! || a.position - b.position || a.number - b.number,
+  );
   sendSuccess(res, { tasks: tasks.map((t) => taskToResponse(t, project, req)) });
 }
 
@@ -189,7 +210,6 @@ export async function createTask(req: Request, res: Response) {
   const project = req.project!;
 
   if (input.assigneeId) assertAssignable(project, input.assigneeId);
-  const labels = await assertProjectLabels(project, input.labelIds ?? []);
 
   // Atomic: two tasks created at the same moment can never get the same number.
   const counter = await ProjectModel.findOneAndUpdate(
@@ -207,24 +227,38 @@ export async function createTask(req: Request, res: Response) {
     title: input.title,
     description: input.description ?? '',
     status,
-    priority: input.priority ?? 'none',
+    priority: input.priority ?? 'medium',
     assignee: input.assigneeId ?? null,
-    labels,
+    labels: input.labels ?? [],
     dueDate: input.dueDate ?? null,
     position: positionAtEnd(await lastPosition(project._id, status)),
-    completedAt: status === 'done' ? new Date() : null,
+    completedAt: status === 'completed' ? new Date() : null,
     createdBy: req.user!._id,
   });
 
   await respondWithTask(res, req, task, 201);
 }
 
-/** GET /projects/:projectId/tasks/:taskNumber */
+/** GET /tasks/:taskId: the task and all its comments, oldest first. */
 export async function getTask(req: Request, res: Response) {
-  await respondWithTask(res, req, req.task!);
+  const task = req.task!;
+  const comments = await CommentModel.find({ task: task._id, organization: req.organization!._id })
+    .sort({ _id: 1 })
+    .limit(1000)
+    .populate({ path: 'author', select: PUBLIC_USER_FIELDS });
+
+  await task.populate(TASK_POPULATE);
+  sendSuccess(res, {
+    task: taskToResponse(task, req.project!, req),
+    comments: comments.map((c) => commentToResponse(c, req)),
+  });
 }
 
-/** PATCH /projects/:projectId/tasks/:taskNumber */
+/**
+ * PATCH /tasks/:taskId. A drag sends `status` and `position` (chosen by the client between the new
+ * neighbours). If that lands too close to a neighbour, the column is renumbered; the client refetches.
+ * `status` without `position` puts the task at the bottom of the new column.
+ */
 export async function updateTask(req: Request, res: Response) {
   const input = res.locals.validated.body as UpdateTaskInput;
   const project = req.project!;
@@ -234,24 +268,32 @@ export async function updateTask(req: Request, res: Response) {
   if (input.description !== undefined) task.description = input.description;
   if (input.priority !== undefined) task.priority = input.priority;
   if (input.dueDate !== undefined) task.dueDate = input.dueDate;
+  if (input.labels !== undefined) task.labels = input.labels;
 
   if (input.assigneeId !== undefined) {
     if (input.assigneeId !== null) assertAssignable(project, input.assigneeId);
     task.set('assignee', input.assigneeId);
   }
-  if (input.labelIds !== undefined) {
-    task.set('labels', await assertProjectLabels(project, input.labelIds));
-  }
-  if (input.status !== undefined && input.status !== task.status) {
+
+  if (input.position !== undefined) {
+    task.position = input.position;
+  } else if (input.status !== undefined && input.status !== task.status) {
     task.position = positionAtEnd(await lastPosition(project._id, input.status, task._id));
-    applyStatus(task, input.status);
   }
+  if (input.status !== undefined) applyStatus(task, input.status);
 
   await task.save();
+
+  if (input.position !== undefined && (await tooCloseToNeighbour(task))) {
+    await renumberColumn(task.project, task.status);
+    const renumbered = await TaskModel.findById(task._id).select('position');
+    task.position = renumbered!.position;
+  }
+
   await respondWithTask(res, req, task);
 }
 
-/** POST /projects/:projectId/tasks/:taskNumber/move: Kanban drag and drop. */
+/** POST /tasks/:taskId/move: like a PATCH drag, but the server works out the position from the neighbours. */
 export async function moveTask(req: Request, res: Response) {
   const input = res.locals.validated.body as MoveTaskInput;
   const task = req.task!;
@@ -270,7 +312,7 @@ export async function moveTask(req: Request, res: Response) {
   await respondWithTask(res, req, task);
 }
 
-/** DELETE /projects/:projectId/tasks/:taskNumber (its creator or a manager). Its number is not reused. */
+/** DELETE /tasks/:taskId (its creator or a manager). Its number is not reused. */
 export async function deleteTask(req: Request, res: Response) {
   const task = req.task!;
   if (!canDeleteTask(req.membership!.role, req.user!._id, req.project!, task)) {
@@ -279,14 +321,14 @@ export async function deleteTask(req: Request, res: Response) {
 
   await runInTransaction(async (session) => {
     await CommentModel.deleteMany({ task: task._id }, { session });
-    await TaskModel.deleteOne({ _id: task._id, project: task.project }, { session });
+    await TaskModel.deleteOne({ _id: task._id, organization: task.organization }, { session });
   });
   sendSuccess(res, null);
 }
 
 /**
- * GET /organizations/:orgId/tasks/by-key/:taskKey: finds "DT-42" in this organization.
- * For links in the app now, and for GitHub commit messages in Month 2.
+ * GET /tasks/by-key/:taskKey: finds "DT-42" in this organization.
+ * For links and search now, and for GitHub commit messages in Month 2.
  */
 export async function getTaskByKey(req: Request, res: Response) {
   const match = String(req.params.taskKey ?? '').toUpperCase().match(TASK_KEY_PATTERN);
@@ -304,4 +346,61 @@ export async function getTaskByKey(req: Request, res: Response) {
     task: taskToResponse(task, project, req),
     project: { id: String(project._id), key: project.key, name: project.name, status: project.status },
   });
+}
+
+type Counts = { open: number; overdue: number; assignedToMe: number; completedThisWeek: number };
+
+/**
+ * GET /tasks/summary: numbers for the dashboard cards, over the organization's ACTIVE projects.
+ * Open = not completed. Overdue = open with a due day before today (UTC). "This week" starts
+ * Monday 00:00 UTC. assignedToMe counts open tasks only.
+ */
+export async function getTaskSummary(req: Request, res: Response) {
+  const organizationId = req.organization!._id;
+  const today = startOfTodayUtc();
+  const weekStart = startOfWeekUtc();
+
+  const projects = await ProjectModel.find({ organization: organizationId, status: 'active' })
+    .collation({ locale: 'en', strength: 2 })
+    .sort({ name: 1 })
+    .select('name key');
+
+  const open = { $ne: ['$status', 'completed'] };
+  const rows: (Counts & { _id: Types.ObjectId })[] = await TaskModel.aggregate([
+    { $match: { organization: organizationId, project: { $in: projects.map((p) => p._id) } } },
+    {
+      $group: {
+        _id: '$project',
+        open: { $sum: { $cond: [open, 1, 0] } },
+        // `$ne null` matters: in MongoDB null sorts before every date.
+        overdue: { $sum: { $cond: [{ $and: [open, { $ne: ['$dueDate', null] }, { $lt: ['$dueDate', today] }] }, 1, 0] } },
+        assignedToMe: { $sum: { $cond: [{ $and: [open, { $eq: ['$assignee', req.user!._id] }] }, 1, 0] } },
+        completedThisWeek: {
+          $sum: { $cond: [{ $and: [{ $eq: ['$status', 'completed'] }, { $gte: ['$completedAt', weekStart] }] }, 1, 0] },
+        },
+      },
+    },
+  ]);
+
+  const byId = new Map(rows.map((r) => [String(r._id), r]));
+  const zero: Counts = { open: 0, overdue: 0, assignedToMe: 0, completedThisWeek: 0 };
+  const byProject = projects.map((p) => {
+    const row = byId.get(String(p._id));
+    const counts: Counts = row
+      ? { open: row.open, overdue: row.overdue, assignedToMe: row.assignedToMe, completedThisWeek: row.completedThisWeek }
+      : { ...zero };
+    return { projectId: String(p._id), name: p.name, key: p.key, ...counts };
+  });
+
+  const total = byProject.reduce<Counts>(
+    (sum, p) => ({
+      open: sum.open + p.open,
+      overdue: sum.overdue + p.overdue,
+      assignedToMe: sum.assignedToMe + p.assignedToMe,
+      completedThisWeek: sum.completedThisWeek + p.completedThisWeek,
+    }),
+    { ...zero },
+  );
+
+  sendSuccess(res, { summary: { ...total, byProject } });
 }

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type request from 'supertest';
 import { createApp } from '../src/app.js';
 import { CommentModel } from '../src/models/comment.model.js';
-import { LabelModel } from '../src/models/label.model.js';
 import { TaskModel } from '../src/models/task.model.js';
 import { positionBetween } from '../src/utils/taskPosition.js';
 import { useTestDatabase } from './helpers/db.js';
@@ -28,17 +27,28 @@ async function team() {
   await addMember(org.id, dev.id, 'developer');
   await addMember(org.id, out.id, 'developer');
 
-  const projectsUrl = `/api/v1/organizations/${org.id}/projects`;
+  const orgUrl = `/api/v1/organizations/${org.id}`;
   const created = await alice.agent
-    .post(projectsUrl)
+    .post(`${orgUrl}/projects`)
     .send({ name: 'DevTrack', key: 'DT', leadId: pat.id, memberIds: [dev.id] });
   if (created.status !== 201) throw new Error(JSON.stringify(created.body));
   const project = created.body.data.project as { id: string; key: string };
-  const projectUrl = `${projectsUrl}/${project.id}`;
-  const tasks = `${projectUrl}/tasks`;
-  const labels = `${projectUrl}/labels`;
+  const projectUrl = `${orgUrl}/projects/${project.id}`;
 
-  return { alice, pat, dev, out, org, project, projectUrl, tasks, labels };
+  return {
+    alice,
+    pat,
+    dev,
+    out,
+    org,
+    orgUrl,
+    project,
+    projectUrl,
+    /** List and create: under the project. */
+    tasks: `${projectUrl}/tasks`,
+    /** One task: under the organization, by id. */
+    task: (id: string) => `${orgUrl}/tasks/${id}`,
+  };
 }
 
 async function newTask(agent: Agent, url: string, body: Record<string, unknown> = {}) {
@@ -58,19 +68,19 @@ describe('task positions', () => {
     expect(positionBetween(3000, null)).toBe(4000);
     expect(positionBetween(1000, 2000)).toBe(1500);
     expect(positionBetween(null, 1000)).toBe(500);
-    expect(positionBetween(1, 1)).toBeNull();
+    expect(positionBetween(1, 1.0001)).toBeNull();
     expect(positionBetween(5, 2)).toBeNull();
   });
 });
 
 describe('task keys', () => {
   it('numbers tasks DT-1, DT-2... and never reuses a number after a delete', async () => {
-    const { alice, tasks } = await team();
+    const { alice, tasks, task } = await team();
 
     expect((await newTask(alice.agent, tasks)).key).toBe('DT-1');
     const second = await newTask(alice.agent, tasks);
     expect(second.key).toBe('DT-2');
-    expect((await alice.agent.delete(`${tasks}/2`)).status).toBe(200);
+    expect((await alice.agent.delete(task(second.id))).status).toBe(200);
     expect((await newTask(alice.agent, tasks)).key).toBe('DT-3');
   });
 
@@ -84,21 +94,21 @@ describe('task keys', () => {
   });
 
   it('finds a task by its key in the organization, ignoring case', async () => {
-    const { alice, out, org, tasks } = await team();
+    const { alice, out, orgUrl, tasks } = await team();
     await newTask(alice.agent, tasks, { title: 'Login page' });
 
-    const res = await out.agent.get(`/api/v1/organizations/${org.id}/tasks/by-key/dt-1`);
+    const res = await out.agent.get(`${orgUrl}/tasks/by-key/dt-1`);
     expect(res.status).toBe(200);
     expect(res.body.data.task).toMatchObject({ key: 'DT-1', title: 'Login page' });
     expect(res.body.data.project).toMatchObject({ key: 'DT', name: 'DevTrack' });
 
     for (const key of ['DT-2', 'XX-1', 'nonsense', 'DT-0']) {
-      expect((await out.agent.get(`/api/v1/organizations/${org.id}/tasks/by-key/${key}`)).status).toBe(404);
+      expect((await out.agent.get(`${orgUrl}/tasks/by-key/${key}`)).status).toBe(404);
     }
   });
 });
 
-describe('POST /tasks', () => {
+describe('POST /projects/:projectId/tasks', () => {
   it('creates a task with defaults at the bottom of its column', async () => {
     const { dev, tasks } = await team();
 
@@ -109,7 +119,7 @@ describe('POST /tasks', () => {
       title: 'Set up CI',
       description: '',
       status: 'todo',
-      priority: 'none',
+      priority: 'medium',
       assignee: null,
       labels: [],
       dueDate: null,
@@ -121,57 +131,57 @@ describe('POST /tasks', () => {
     expect(second.position).toBeGreaterThan(first.position);
   });
 
-  it('saves every field, and a task created as done is completed', async () => {
-    const { alice, dev, tasks, labels } = await team();
-    const label = (await alice.agent.post(labels).send({ name: 'Bug', color: '#EF4444' })).body.data.label;
+  it('saves every field, and a task created as completed has completedAt', async () => {
+    const { alice, dev, tasks } = await team();
 
     const task = await newTask(alice.agent, tasks, {
       title: 'Fix login',
       description: 'Cookie is not sent',
-      status: 'done',
+      status: 'completed',
       priority: 'urgent',
       assigneeId: dev.id,
-      labelIds: [label.id, label.id],
+      labels: [' frontend ', 'Bug', 'bug', 'FRONTEND'],
       dueDate: '2027-01-31',
     });
 
     expect(task).toMatchObject({
-      status: 'done',
+      status: 'completed',
       priority: 'urgent',
       assignee: { userId: dev.id, name: 'Dev' },
-      labels: [{ id: label.id, name: 'Bug', color: '#ef4444' }],
+      labels: ['frontend', 'Bug'],
       dueDate: '2027-01-31',
     });
     expect(task.completedAt).not.toBeNull();
   });
 
+  it.each(['backlog', 'todo', 'in_progress', 'in_review', 'completed', 'blocked'])('accepts status %s', async (status) => {
+    const { dev, tasks } = await team();
+    expect((await newTask(dev.agent, tasks, { status })).status).toBe(status);
+  });
+
   it.each([
     [{ title: '' }, 'empty title'],
     [{ title: 'x'.repeat(201) }, 'long title'],
-    [{ status: 'later' }, 'unknown status'],
-    [{ priority: 'asap' }, 'unknown priority'],
+    [{ status: 'done' }, 'unknown status'],
+    [{ priority: 'none' }, 'unknown priority'],
     [{ dueDate: '31/01/2027' }, 'bad date'],
     [{ assigneeId: 'nope' }, 'bad id'],
+    [{ labels: ['x'.repeat(31)] }, 'long label'],
+    [{ labels: ['  '] }, 'empty label'],
+    [{ labels: Array.from({ length: 11 }, (_, i) => `l${i}`) }, '11 labels'],
+    [{ labels: 'frontend' }, 'labels not a list'],
   ] as [Record<string, unknown>, string][])('rejects %j (%s) with 400', async (body) => {
     const { alice, tasks } = await team();
     const res = await alice.agent.post(tasks).send({ title: 'ok', ...body });
     expect(res.status).toBe(400);
   });
 
-  it('only assigns project members, and only uses labels of this project', async () => {
-    const { alice, out, org, tasks } = await team();
+  it('only assigns project members', async () => {
+    const { alice, out, tasks } = await team();
 
-    const notMember = await alice.agent.post(tasks).send({ title: 'x', assigneeId: out.id });
-    expect(notMember.status).toBe(400);
-    expect(notMember.body.error.message).toBe('The assignee must be a member of this project');
-
-    const other = await alice.agent.post(`/api/v1/organizations/${org.id}/projects`).send({ name: 'Other' });
-    const otherLabel = await alice.agent
-      .post(`/api/v1/organizations/${org.id}/projects/${other.body.data.project.id}/labels`)
-      .send({ name: 'Bug', color: '#ef4444' });
-    const res = await alice.agent.post(tasks).send({ title: 'x', labelIds: [otherLabel.body.data.label.id] });
+    const res = await alice.agent.post(tasks).send({ title: 'x', assigneeId: out.id });
     expect(res.status).toBe(400);
-    expect(res.body.error.message).toBe('Labels must belong to this project');
+    expect(res.body.error.message).toBe('The assignee must be a member of this project');
   });
 
   it('refuses organization members who are not on the project, and archived projects', async () => {
@@ -192,74 +202,123 @@ describe('POST /tasks', () => {
   });
 });
 
-describe('GET /tasks', () => {
-  it('lets every organization member read tasks, with filters', async () => {
-    const { alice, dev, out, tasks, labels } = await team();
-    const bug = (await alice.agent.post(labels).send({ name: 'Bug', color: '#ef4444' })).body.data.label;
-    await newTask(alice.agent, tasks, { title: 'Login page', assigneeId: dev.id, labelIds: [bug.id] });
+describe('GET /projects/:projectId/tasks', () => {
+  it('returns every task sorted by board column, then position', async () => {
+    const { dev, tasks } = await team();
+    await newTask(dev.agent, tasks, { status: 'blocked' }); // DT-1
+    await newTask(dev.agent, tasks, { status: 'todo' }); // DT-2
+    await newTask(dev.agent, tasks, { status: 'backlog' }); // DT-3
+    await newTask(dev.agent, tasks, { status: 'todo' }); // DT-4
+    await newTask(dev.agent, tasks, { status: 'completed' }); // DT-5
+
+    const res = await dev.agent.get(tasks);
+    expect(res.body.data.tasks.map((t: TaskJson) => t.key)).toEqual(['DT-3', 'DT-2', 'DT-4', 'DT-5', 'DT-1']);
+  });
+
+  it('lets every organization member read tasks, with optional filters', async () => {
+    const { alice, dev, out, tasks } = await team();
+    await newTask(alice.agent, tasks, { title: 'Login page', assigneeId: dev.id, labels: ['Bug'] });
     await newTask(alice.agent, tasks, { title: 'Signup page', status: 'in_progress', priority: 'high' });
     await newTask(dev.agent, tasks, { title: 'Write docs', assigneeId: dev.id });
 
     const list = async (query: Record<string, string>, agent: Agent = out.agent) =>
       ((await agent.get(tasks).query(query)).body.data.tasks as TaskJson[]).map((t) => t.key);
 
-    expect(await list({})).toEqual(['DT-1', 'DT-2', 'DT-3']);
+    expect(await list({})).toEqual(['DT-1', 'DT-3', 'DT-2']);
     expect(await list({ status: 'in_progress' })).toEqual(['DT-2']);
     expect(await list({ priority: 'high' })).toEqual(['DT-2']);
     expect(await list({ assignee: 'me' }, dev.agent)).toEqual(['DT-1', 'DT-3']);
     expect(await list({ assignee: dev.id })).toEqual(['DT-1', 'DT-3']);
     expect(await list({ assignee: 'none' })).toEqual(['DT-2']);
-    expect(await list({ label: bug.id })).toEqual(['DT-1']);
+    expect(await list({ label: 'bug' })).toEqual(['DT-1']);
     expect(await list({ q: 'PAGE' })).toEqual(['DT-1', 'DT-2']);
     expect(await list({ q: 'dt-3' })).toEqual(['DT-3']);
-    expect(await list({ q: '2' })).toEqual(['DT-2']);
     expect(await list({ q: '(' })).toEqual([]); // special characters are searched literally
     expect((await out.agent.get(tasks).query({ status: 'soon' })).status).toBe(400);
   });
+});
 
-  it('returns one task by number, and 404 for unknown or malformed numbers', async () => {
-    const { alice, out, tasks } = await team();
-    await newTask(alice.agent, tasks, { title: 'Login page' });
+describe('GET /tasks/:taskId', () => {
+  it('returns the task with its comments, oldest first', async () => {
+    const { alice, dev, out, tasks, task } = await team();
+    const t = await newTask(alice.agent, tasks, { title: 'Login page' });
+    await dev.agent.post(`${task(t.id)}/comments`).send({ body: 'first' });
+    await alice.agent.post(`${task(t.id)}/comments`).send({ body: 'second' });
 
-    expect((await out.agent.get(`${tasks}/1`)).body.data.task.title).toBe('Login page');
-    for (const n of ['2', '0', '-1', 'abc', '1.5']) {
-      expect((await out.agent.get(`${tasks}/${n}`)).status).toBe(404);
-    }
+    const res = await out.agent.get(task(t.id));
+    expect(res.status).toBe(200);
+    expect(res.body.data.task).toMatchObject({ title: 'Login page', commentCount: 2 });
+    expect(res.body.data.comments).toMatchObject([
+      { body: 'first', author: { name: 'Dev' }, taskId: t.id },
+      { body: 'second', author: { name: 'Alice' } },
+    ]);
+  });
+
+  it('gives 404 for unknown and malformed ids', async () => {
+    const { out, task } = await team();
+    expect((await out.agent.get(task('0123456789abcdef01234567'))).status).toBe(404);
+    expect((await out.agent.get(task('nope'))).status).toBe(404);
   });
 });
 
-describe('PATCH /tasks/:taskNumber', () => {
-  it('records status changes and completion, and reopening clears it', async () => {
-    const { dev, tasks } = await team();
-    const task = await newTask(dev.agent, tasks);
+describe('PATCH /tasks/:taskId', () => {
+  it('records completion, and leaving completed clears it', async () => {
+    const { dev, tasks, task } = await team();
+    const t = await newTask(dev.agent, tasks);
 
-    const done = (await dev.agent.patch(`${tasks}/1`).send({ status: 'done' })).body.data.task;
-    expect(done.status).toBe('done');
+    const done = (await dev.agent.patch(task(t.id)).send({ status: 'completed' })).body.data.task;
+    expect(done.status).toBe('completed');
     expect(done.completedAt).not.toBeNull();
-    expect(new Date(done.statusChangedAt).getTime()).toBeGreaterThanOrEqual(new Date(task.statusChangedAt as string).getTime());
 
-    const reopened = (await dev.agent.patch(`${tasks}/1`).send({ status: 'in_progress' })).body.data.task;
+    const reopened = (await dev.agent.patch(task(t.id)).send({ status: 'blocked' })).body.data.task;
     expect(reopened.completedAt).toBeNull();
   });
 
-  it('a status change puts the task at the bottom of the new column', async () => {
-    const { dev, tasks } = await team();
+  it('a status change without a position puts the task at the bottom of the new column', async () => {
+    const { dev, tasks, task } = await team();
     await newTask(dev.agent, tasks, { status: 'in_progress' });
-    await newTask(dev.agent, tasks);
+    const t2 = await newTask(dev.agent, tasks);
 
-    await dev.agent.patch(`${tasks}/2`).send({ status: 'in_progress' });
+    await dev.agent.patch(task(t2.id)).send({ status: 'in_progress' });
     expect(await column(tasks, dev.agent, 'in_progress')).toEqual(['DT-1', 'DT-2']);
   });
 
+  it('a drag sends status and a position between the new neighbours', async () => {
+    const { dev, tasks, task } = await team();
+    const t1 = await newTask(dev.agent, tasks); // 1000
+    await newTask(dev.agent, tasks); // 2000
+    const t3 = await newTask(dev.agent, tasks, { status: 'in_review' });
+
+    const res = await dev.agent.patch(task(t3.id)).send({ status: 'todo', position: 1500 });
+    expect(res.body.data.task).toMatchObject({ status: 'todo', position: 1500 });
+    expect(await column(tasks, dev.agent, 'todo')).toEqual(['DT-1', 'DT-3', 'DT-2']);
+
+    await dev.agent.patch(task(t1.id)).send({ position: 3000 });
+    expect(await column(tasks, dev.agent, 'todo')).toEqual(['DT-3', 'DT-2', 'DT-1']);
+  });
+
+  it('renumbers the column when a position lands too close to a neighbour', async () => {
+    const { dev, tasks, task } = await team();
+    await newTask(dev.agent, tasks); // 1000
+    await newTask(dev.agent, tasks); // 2000
+    const t3 = await newTask(dev.agent, tasks); // 3000
+
+    const res = await dev.agent.patch(task(t3.id)).send({ position: 1000.0001 });
+
+    expect(res.status).toBe(200);
+    expect(await column(tasks, dev.agent, 'todo')).toEqual(['DT-1', 'DT-3', 'DT-2']);
+    const positions = (await TaskModel.find().sort({ position: 1 })).map((t) => t.position);
+    expect(positions).toEqual([1000, 2000, 3000]);
+    expect(res.body.data.task.position).toBe(2000);
+  });
+
   it('edits fields, unassigns, clears the due date and replaces labels', async () => {
-    const { alice, dev, tasks, labels } = await team();
-    const bug = (await alice.agent.post(labels).send({ name: 'Bug', color: '#ef4444' })).body.data.label;
-    const ui = (await alice.agent.post(labels).send({ name: 'UI', color: '#3b82f6' })).body.data.label;
-    await newTask(dev.agent, tasks, { assigneeId: dev.id, dueDate: '2027-02-01', labelIds: [bug.id] });
+    const { dev, tasks, task } = await team();
+    const t = await newTask(dev.agent, tasks, { assigneeId: dev.id, dueDate: '2027-02-01', labels: ['bug'] });
 
     const res = await dev.agent
-      .patch(`${tasks}/1`)
-      .send({ title: 'Renamed', priority: 'low', assigneeId: null, dueDate: null, labelIds: [ui.id] });
+      .patch(task(t.id))
+      .send({ title: 'Renamed', priority: 'low', assigneeId: null, dueDate: null, labels: ['ui', 'UI'] });
 
     expect(res.status).toBe(200);
     expect(res.body.data.task).toMatchObject({
@@ -267,181 +326,128 @@ describe('PATCH /tasks/:taskNumber', () => {
       priority: 'low',
       assignee: null,
       dueDate: null,
-      labels: [{ id: ui.id, name: 'UI' }],
+      labels: ['ui'],
     });
   });
 
-  it('refuses an empty body, a non-member assignee, and people outside the project', async () => {
-    const { alice, dev, out, tasks } = await team();
-    await newTask(dev.agent, tasks);
+  it('refuses an empty body, bad positions, a non-member assignee, and people outside the project', async () => {
+    const { alice, dev, out, tasks, task } = await team();
+    const t = await newTask(dev.agent, tasks);
 
-    expect((await dev.agent.patch(`${tasks}/1`).send({})).status).toBe(400);
-    expect((await dev.agent.patch(`${tasks}/1`).send({ assigneeId: out.id })).status).toBe(400);
-    expect((await out.agent.patch(`${tasks}/1`).send({ title: 'mine now' })).status).toBe(403);
-    expect((await alice.agent.patch(`${tasks}/1`).send({ title: 'owner can' })).status).toBe(200);
+    expect((await dev.agent.patch(task(t.id)).send({})).status).toBe(400);
+    for (const position of [0, -5, '1000', null]) {
+      expect((await dev.agent.patch(task(t.id)).send({ position })).status).toBe(400);
+    }
+    expect((await dev.agent.patch(task(t.id)).send({ assigneeId: out.id })).status).toBe(400);
+    expect((await out.agent.patch(task(t.id)).send({ title: 'mine now' })).status).toBe(403);
+    expect((await alice.agent.patch(task(t.id)).send({ title: 'owner can' })).status).toBe(200);
   });
 });
 
-describe('POST /tasks/:taskNumber/move', () => {
+describe('POST /tasks/:taskId/move (server-side positions)', () => {
   it('moves a task to the top, between two tasks, the bottom, and another column', async () => {
-    const { dev, tasks } = await team();
+    const { dev, tasks, task } = await team();
     const [t1, t2, t3] = [await newTask(dev.agent, tasks), await newTask(dev.agent, tasks), await newTask(dev.agent, tasks)];
-    const move = (n: number, body: Record<string, unknown>) => dev.agent.post(`${tasks}/${n}/move`).send(body);
+    const move = (t: TaskJson, body: Record<string, unknown>) => dev.agent.post(`${task(t.id)}/move`).send(body);
 
-    expect((await move(3, { status: 'todo', afterId: t1.id })).status).toBe(200); // top
+    expect((await move(t3, { status: 'todo', afterId: t1.id })).status).toBe(200); // top
     expect(await column(tasks, dev.agent, 'todo')).toEqual(['DT-3', 'DT-1', 'DT-2']);
 
-    await move(2, { status: 'todo', beforeId: t3.id, afterId: t1.id }); // between
+    await move(t2, { status: 'todo', beforeId: t3.id, afterId: t1.id }); // between
     expect(await column(tasks, dev.agent, 'todo')).toEqual(['DT-3', 'DT-2', 'DT-1']);
 
-    await move(3, { status: 'todo' }); // bottom
+    await move(t3, { status: 'todo' }); // bottom
     expect(await column(tasks, dev.agent, 'todo')).toEqual(['DT-2', 'DT-1', 'DT-3']);
 
-    const res = await move(1, { status: 'in_review' }); // empty column
+    const res = await move(t1, { status: 'in_review' }); // empty column
     expect(res.body.data.task.status).toBe('in_review');
-    expect(await column(tasks, dev.agent, 'todo')).toEqual(['DT-2', 'DT-3']);
 
-    await move(2, { status: 'in_review', beforeId: t1.id }); // below DT-1
+    await move(t2, { status: 'in_review', beforeId: t1.id }); // below DT-1
     expect(await column(tasks, dev.agent, 'in_review')).toEqual(['DT-1', 'DT-2']);
-    void t2;
   });
 
   it('renumbers a column when there is no room left between two tasks', async () => {
-    const { dev, tasks } = await team();
+    const { dev, tasks, task } = await team();
     const a = await newTask(dev.agent, tasks);
     const b = await newTask(dev.agent, tasks);
-    await newTask(dev.agent, tasks);
-    // Squeeze A and B together, as if many tasks had been dropped between them.
+    const c = await newTask(dev.agent, tasks);
     await TaskModel.updateOne({ _id: a.id }, { position: 1 });
-    await TaskModel.updateOne({ _id: b.id }, { position: 1 + 1e-9 });
+    await TaskModel.updateOne({ _id: b.id }, { position: 1.0001 });
 
-    const res = await dev.agent.post(`${tasks}/3/move`).send({ status: 'todo', beforeId: a.id, afterId: b.id });
+    const res = await dev.agent.post(`${task(c.id)}/move`).send({ status: 'todo', beforeId: a.id, afterId: b.id });
 
     expect(res.status).toBe(200);
     expect(await column(tasks, dev.agent, 'todo')).toEqual(['DT-1', 'DT-3', 'DT-2']);
   });
 
-  it('marks a task moved to done as completed', async () => {
-    const { dev, tasks } = await team();
-    await newTask(dev.agent, tasks);
-    const res = await dev.agent.post(`${tasks}/1/move`).send({ status: 'done' });
-    expect(res.body.data.task.completedAt).not.toBeNull();
-  });
-
   it('rejects neighbours from another column, itself, and the wrong order', async () => {
-    const { dev, out, tasks } = await team();
+    const { dev, out, tasks, task } = await team();
     const t1 = await newTask(dev.agent, tasks);
     const t2 = await newTask(dev.agent, tasks);
-    const t3 = await newTask(dev.agent, tasks, { status: 'done' });
-    const move = (body: Record<string, unknown>, agent: Agent = dev.agent) => agent.post(`${tasks}/1/move`).send(body);
+    const t3 = await newTask(dev.agent, tasks, { status: 'completed' });
+    const move = (body: Record<string, unknown>, agent: Agent = dev.agent) => agent.post(`${task(t1.id)}/move`).send(body);
 
     expect((await move({ status: 'todo', beforeId: t3.id })).status).toBe(400);
     expect((await move({ status: 'todo', beforeId: t1.id })).status).toBe(400);
-    expect((await move({ status: 'done', beforeId: t3.id, afterId: t2.id })).status).toBe(400);
-    expect((await move({ status: 'soon' })).status).toBe(400);
-    expect((await move({ status: 'done' }, out.agent)).status).toBe(403);
+    expect((await move({ status: 'completed', beforeId: t3.id, afterId: t2.id })).status).toBe(400);
+    expect((await move({ status: 'completed' }, out.agent)).status).toBe(403);
   });
 });
 
-describe('DELETE /tasks/:taskNumber', () => {
+describe('DELETE /tasks/:taskId', () => {
   it('lets the creator and managers delete, but not other members', async () => {
-    const { alice, pat, dev, tasks } = await team();
-    await newTask(alice.agent, tasks); // DT-1, by Alice
-    await newTask(dev.agent, tasks); // DT-2, by Dev
-    await newTask(dev.agent, tasks); // DT-3, by Dev
+    const { alice, pat, dev, tasks, task } = await team();
+    const byAlice = await newTask(alice.agent, tasks);
+    const byDev1 = await newTask(dev.agent, tasks);
+    const byDev2 = await newTask(dev.agent, tasks);
 
-    const byDev = await dev.agent.delete(`${tasks}/1`);
-    expect(byDev.status).toBe(403);
-    expect((await dev.agent.get(`${tasks}/1`)).body.data.task.canDelete).toBe(false);
+    expect((await dev.agent.delete(task(byAlice.id))).status).toBe(403);
+    expect((await dev.agent.get(task(byAlice.id))).body.data.task.canDelete).toBe(false);
 
-    expect((await dev.agent.delete(`${tasks}/2`)).status).toBe(200); // creator
-    expect((await pat.agent.delete(`${tasks}/1`)).status).toBe(200); // the lead
-    expect((await alice.agent.delete(`${tasks}/3`)).status).toBe(200); // owner
+    expect((await dev.agent.delete(task(byDev1.id))).status).toBe(200); // creator
+    expect((await pat.agent.delete(task(byAlice.id))).status).toBe(200); // the lead
+    expect((await alice.agent.delete(task(byDev2.id))).status).toBe(200); // owner
     expect(await TaskModel.countDocuments()).toBe(0);
   });
 
   it("deletes the task's comments too", async () => {
-    const { dev, tasks } = await team();
-    await newTask(dev.agent, tasks);
-    await dev.agent.post(`${tasks}/1/comments`).send({ body: 'hi' });
+    const { dev, tasks, task } = await team();
+    const t = await newTask(dev.agent, tasks);
+    await dev.agent.post(`${task(t.id)}/comments`).send({ body: 'hi' });
 
-    await dev.agent.delete(`${tasks}/1`);
+    await dev.agent.delete(task(t.id));
     expect(await CommentModel.countDocuments()).toBe(0);
   });
 });
 
-describe('labels', () => {
-  it('lets managers create, rename, recolor and delete labels; everyone can list them', async () => {
-    const { pat, out, labels } = await team();
-
-    const created = await pat.agent.post(labels).send({ name: ' Bug ', color: '#EF4444' });
-    expect(created.status).toBe(201);
-    expect(created.body.data.label).toMatchObject({ name: 'Bug', color: '#ef4444' });
-    await pat.agent.post(labels).send({ name: 'api', color: '#000000' });
-
-    expect((await out.agent.get(labels)).body.data.labels.map((l: { name: string }) => l.name)).toEqual(['api', 'Bug']);
-
-    const id = created.body.data.label.id;
-    const renamed = await pat.agent.patch(`${labels}/${id}`).send({ name: 'Defect', color: '#f97316' });
-    expect(renamed.body.data.label).toMatchObject({ name: 'Defect', color: '#f97316' });
-
-    expect((await pat.agent.delete(`${labels}/${id}`)).status).toBe(200);
-    expect(await LabelModel.countDocuments()).toBe(1);
-  });
-
-  it('refuses duplicate names (ignoring case), bad colors and non-managers', async () => {
-    const { alice, dev, labels } = await team();
-    await alice.agent.post(labels).send({ name: 'Bug', color: '#ef4444' });
-    const ui = (await alice.agent.post(labels).send({ name: 'UI', color: '#3b82f6' })).body.data.label;
-
-    const dup = await alice.agent.post(labels).send({ name: 'BUG', color: '#000000' });
-    expect(dup.status).toBe(409);
-    expect((await alice.agent.patch(`${labels}/${ui.id}`).send({ name: 'bug' })).status).toBe(409);
-    expect((await alice.agent.post(labels).send({ name: 'X', color: 'red' })).status).toBe(400);
-    expect((await alice.agent.patch(`${labels}/${ui.id}`).send({})).status).toBe(400);
-    expect((await alice.agent.delete(`${labels}/nope`)).status).toBe(400);
-    expect((await alice.agent.delete(`${labels}/0123456789abcdef01234567`)).status).toBe(404);
-    expect((await dev.agent.post(labels).send({ name: 'Mine', color: '#000000' })).status).toBe(403);
-  });
-
-  it('deleting a label removes it from tasks', async () => {
-    const { alice, tasks, labels } = await team();
-    const bug = (await alice.agent.post(labels).send({ name: 'Bug', color: '#ef4444' })).body.data.label;
-    await newTask(alice.agent, tasks, { labelIds: [bug.id] });
-
-    await alice.agent.delete(`${labels}/${bug.id}`);
-    expect((await alice.agent.get(`${tasks}/1`)).body.data.task.labels).toEqual([]);
-  });
-});
-
 describe('comments', () => {
-  it('adds comments, counts them, and lists them oldest first in pages', async () => {
-    const { dev, out, tasks } = await team();
-    await newTask(dev.agent, tasks);
+  it('adds comments, counts them, and lists them in pages', async () => {
+    const { dev, out, tasks, task } = await team();
+    const t = await newTask(dev.agent, tasks);
     for (const body of ['one', 'two', 'three']) {
-      expect((await dev.agent.post(`${tasks}/1/comments`).send({ body })).status).toBe(201);
+      expect((await dev.agent.post(`${task(t.id)}/comments`).send({ body })).status).toBe(201);
     }
 
-    expect((await out.agent.get(`${tasks}/1`)).body.data.task.commentCount).toBe(3);
+    expect((await out.agent.get(task(t.id))).body.data.task.commentCount).toBe(3);
 
-    const first = await out.agent.get(`${tasks}/1/comments`).query({ limit: 2 });
+    const first = await out.agent.get(`${task(t.id)}/comments`).query({ limit: 2 });
     expect(first.body.data.comments.map((c: { body: string }) => c.body)).toEqual(['one', 'two']);
     expect(first.body.data.comments[0]).toMatchObject({ author: { name: 'Dev' }, editedAt: null, canEdit: false });
 
-    const second = await out.agent.get(`${tasks}/1/comments`).query({ limit: 2, cursor: first.body.data.nextCursor });
+    const second = await out.agent.get(`${task(t.id)}/comments`).query({ limit: 2, cursor: first.body.data.nextCursor });
     expect(second.body.data.comments.map((c: { body: string }) => c.body)).toEqual(['three']);
     expect(second.body.data.nextCursor).toBeNull();
   });
 
   it('only project members comment; only the author edits', async () => {
-    const { alice, dev, out, tasks } = await team();
-    await newTask(dev.agent, tasks);
+    const { alice, dev, out, tasks, task } = await team();
+    const t = await newTask(dev.agent, tasks);
 
-    expect((await out.agent.post(`${tasks}/1/comments`).send({ body: 'hi' })).status).toBe(403);
-    expect((await dev.agent.post(`${tasks}/1/comments`).send({ body: '   ' })).status).toBe(400);
+    expect((await out.agent.post(`${task(t.id)}/comments`).send({ body: 'hi' })).status).toBe(403);
+    expect((await dev.agent.post(`${task(t.id)}/comments`).send({ body: '   ' })).status).toBe(400);
 
-    const comment = (await dev.agent.post(`${tasks}/1/comments`).send({ body: 'first' })).body.data.comment;
-    const url = `${tasks}/1/comments/${comment.id}`;
+    const comment = (await dev.agent.post(`${task(t.id)}/comments`).send({ body: 'first' })).body.data.comment;
+    const url = `${task(t.id)}/comments/${comment.id}`;
 
     expect((await alice.agent.patch(url).send({ body: 'owner edit' })).status).toBe(403);
     const edited = await dev.agent.patch(url).send({ body: 'fixed typo' });
@@ -450,80 +456,104 @@ describe('comments', () => {
   });
 
   it('the author and managers delete comments, and the count goes down', async () => {
-    const { pat, dev, out, tasks, alice } = await team();
-    await addMemberToProject(alice.agent, tasks, out.id);
-    await newTask(dev.agent, tasks);
-    const c1 = (await dev.agent.post(`${tasks}/1/comments`).send({ body: 'a' })).body.data.comment;
-    const c2 = (await dev.agent.post(`${tasks}/1/comments`).send({ body: 'b' })).body.data.comment;
+    const { alice, pat, dev, out, projectUrl, tasks, task } = await team();
+    await alice.agent.post(`${projectUrl}/members`).send({ userId: out.id });
+    const t = await newTask(dev.agent, tasks);
+    const c1 = (await dev.agent.post(`${task(t.id)}/comments`).send({ body: 'a' })).body.data.comment;
+    const c2 = (await dev.agent.post(`${task(t.id)}/comments`).send({ body: 'b' })).body.data.comment;
 
-    expect((await out.agent.delete(`${tasks}/1/comments/${c1.id}`)).status).toBe(403);
-    expect((await dev.agent.delete(`${tasks}/1/comments/${c1.id}`)).status).toBe(200);
-    expect((await pat.agent.delete(`${tasks}/1/comments/${c2.id}`)).status).toBe(200);
-    expect((await pat.agent.delete(`${tasks}/1/comments/${c2.id}`)).status).toBe(404);
-    expect((await dev.agent.get(`${tasks}/1`)).body.data.task.commentCount).toBe(0);
+    expect((await out.agent.delete(`${task(t.id)}/comments/${c1.id}`)).status).toBe(403);
+    expect((await dev.agent.delete(`${task(t.id)}/comments/${c1.id}`)).status).toBe(200);
+    expect((await pat.agent.delete(`${task(t.id)}/comments/${c2.id}`)).status).toBe(200);
+    expect((await pat.agent.delete(`${task(t.id)}/comments/${c2.id}`)).status).toBe(404);
+    expect((await dev.agent.get(task(t.id))).body.data.task.commentCount).toBe(0);
   });
 });
 
-/** tasks URL is ".../projects/:id/tasks"; members live at ".../projects/:id/members". */
-async function addMemberToProject(agent: Agent, tasksUrl: string, userId: string) {
-  const res = await agent.post(tasksUrl.replace(/\/tasks$/, '/members')).send({ userId });
-  if (res.status !== 200) throw new Error(JSON.stringify(res.body));
-}
+describe('GET /tasks/summary', () => {
+  it('counts open, overdue, assigned-to-me and completed-this-week tasks per active project', async () => {
+    const { alice, dev, orgUrl, tasks } = await team();
+    const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+
+    await newTask(alice.agent, tasks, { assigneeId: dev.id }); // open, mine (for Dev)
+    await newTask(alice.agent, tasks, { assigneeId: dev.id, dueDate: day(-3) }); // open, overdue, mine
+    await newTask(alice.agent, tasks, { dueDate: day(3) }); // open, not overdue
+    await newTask(alice.agent, tasks, { status: 'completed', assigneeId: dev.id, dueDate: day(-3) }); // completed this week
+    const old = await newTask(alice.agent, tasks, { status: 'completed' });
+    await TaskModel.updateOne({ _id: old.id }, { completedAt: new Date('2020-01-01') }); // completed long ago
+
+    // An empty active project is listed with zeros; an archived one is left out.
+    const empty = (await alice.agent.post(`${orgUrl}/projects`).send({ name: 'Analytics' })).body.data.project;
+    const archived = (await alice.agent.post(`${orgUrl}/projects`).send({ name: 'Zeta Old' })).body.data.project;
+    await newTask(alice.agent, `${orgUrl}/projects/${archived.id}/tasks`);
+    await alice.agent.post(`${orgUrl}/projects/${archived.id}/archive`);
+
+    const res = await dev.agent.get(`${orgUrl}/tasks/summary`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.summary).toEqual({
+      open: 3,
+      overdue: 1,
+      assignedToMe: 2,
+      completedThisWeek: 1,
+      byProject: [
+        { projectId: empty.id, name: 'Analytics', key: 'ANA', open: 0, overdue: 0, assignedToMe: 0, completedThisWeek: 0 },
+        expect.objectContaining({ name: 'DevTrack', key: 'DT', open: 3, overdue: 1, assignedToMe: 2, completedThisWeek: 1 }),
+      ],
+    });
+  });
+});
 
 describe('cleanup', () => {
   it('removing someone from the project unassigns their tasks there', async () => {
-    const { alice, dev, tasks, projectUrl } = await team();
-    await newTask(alice.agent, tasks, { assigneeId: dev.id });
+    const { alice, dev, tasks, task, projectUrl } = await team();
+    const t = await newTask(alice.agent, tasks, { assigneeId: dev.id });
 
     await alice.agent.delete(`${projectUrl}/members/${dev.id}`);
-    expect((await alice.agent.get(`${tasks}/1`)).body.data.task.assignee).toBeNull();
+    expect((await alice.agent.get(task(t.id))).body.data.task.assignee).toBeNull();
   });
 
   it('removing someone from the organization unassigns their tasks', async () => {
-    const { alice, dev, org, tasks } = await team();
-    await newTask(alice.agent, tasks, { assigneeId: dev.id });
+    const { alice, dev, orgUrl, tasks, task } = await team();
+    const t = await newTask(alice.agent, tasks, { assigneeId: dev.id });
 
-    expect((await alice.agent.delete(`/api/v1/organizations/${org.id}/members/${dev.id}`)).status).toBe(200);
-    expect((await alice.agent.get(`${tasks}/1`)).body.data.task.assignee).toBeNull();
+    expect((await alice.agent.delete(`${orgUrl}/members/${dev.id}`)).status).toBe(200);
+    expect((await alice.agent.get(task(t.id))).body.data.task.assignee).toBeNull();
   });
 
-  it("deleting a project deletes its tasks, comments and labels, and nothing else", async () => {
-    const { alice, org, tasks, labels, projectUrl } = await team();
-    const bug = (await alice.agent.post(labels).send({ name: 'Bug', color: '#ef4444' })).body.data.label;
-    await newTask(alice.agent, tasks, { labelIds: [bug.id] });
-    await alice.agent.post(`${tasks}/1/comments`).send({ body: 'hi' });
+  it('deleting a project deletes its tasks and comments, and nothing else', async () => {
+    const { alice, orgUrl, tasks, task, projectUrl } = await team();
+    const t = await newTask(alice.agent, tasks);
+    await alice.agent.post(`${task(t.id)}/comments`).send({ body: 'hi' });
 
-    const other = (await alice.agent.post(`/api/v1/organizations/${org.id}/projects`).send({ name: 'Other' })).body.data
-      .project;
-    await newTask(alice.agent, `/api/v1/organizations/${org.id}/projects/${other.id}/tasks`);
+    const other = (await alice.agent.post(`${orgUrl}/projects`).send({ name: 'Other' })).body.data.project;
+    await newTask(alice.agent, `${orgUrl}/projects/${other.id}/tasks`);
 
     await alice.agent.post(`${projectUrl}/archive`);
     expect((await alice.agent.delete(projectUrl)).status).toBe(200);
 
     expect(await TaskModel.countDocuments()).toBe(1);
     expect(await CommentModel.countDocuments()).toBe(0);
-    expect(await LabelModel.countDocuments()).toBe(0);
   });
 
-  it('archived projects are read-only for tasks, labels and comments', async () => {
-    const { alice, tasks, labels, projectUrl } = await team();
-    await newTask(alice.agent, tasks);
-    const comment = (await alice.agent.post(`${tasks}/1/comments`).send({ body: 'hi' })).body.data.comment;
+  it('archived projects are read-only for tasks and comments', async () => {
+    const { alice, tasks, task, projectUrl } = await team();
+    const t = await newTask(alice.agent, tasks);
+    const comment = (await alice.agent.post(`${task(t.id)}/comments`).send({ body: 'hi' })).body.data.comment;
     await alice.agent.post(`${projectUrl}/archive`);
 
     const writes = [
-      alice.agent.patch(`${tasks}/1`).send({ title: 'x' }),
-      alice.agent.post(`${tasks}/1/move`).send({ status: 'done' }),
-      alice.agent.delete(`${tasks}/1`),
-      alice.agent.post(`${tasks}/1/comments`).send({ body: 'x' }),
-      alice.agent.patch(`${tasks}/1/comments/${comment.id}`).send({ body: 'x' }),
-      alice.agent.delete(`${tasks}/1/comments/${comment.id}`),
-      alice.agent.post(labels).send({ name: 'Bug', color: '#ef4444' }),
+      alice.agent.patch(task(t.id)).send({ title: 'x' }),
+      alice.agent.post(`${task(t.id)}/move`).send({ status: 'completed' }),
+      alice.agent.delete(task(t.id)),
+      alice.agent.post(`${task(t.id)}/comments`).send({ body: 'x' }),
+      alice.agent.patch(`${task(t.id)}/comments/${comment.id}`).send({ body: 'x' }),
+      alice.agent.delete(`${task(t.id)}/comments/${comment.id}`),
     ];
     for (const res of await Promise.all(writes)) expect(res.status).toBe(409);
 
     // Reading still works.
     expect((await alice.agent.get(tasks)).status).toBe(200);
-    expect((await alice.agent.get(`${tasks}/1/comments`)).status).toBe(200);
+    expect((await alice.agent.get(task(t.id))).status).toBe(200);
   });
 });

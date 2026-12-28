@@ -20,12 +20,12 @@ function canDelete(comment: CommentDocument, req: Request) {
   return isAuthor(comment, req) || canManageProject(req.membership!.role, req.user!._id, req.project!);
 }
 
-function toResponse(comment: CommentDocument, req: Request) {
+export function commentToResponse(comment: CommentDocument, req: Request) {
   return {
     id: String(comment._id),
     taskId: String(comment.task),
     body: comment.body,
-    author: toPersonOrNull(comment.author),
+    author: toPersonOrNull(comment.author) ?? { userId: authorId(comment), name: 'Former member', email: '', avatarUrl: null },
     editedAt: comment.editedAt ?? null,
     createdAt: comment.createdAt,
     updatedAt: comment.updatedAt,
@@ -34,7 +34,7 @@ function toResponse(comment: CommentDocument, req: Request) {
   };
 }
 
-/** The comment :commentId, only on this task. */
+/** The comment :commentId, only on this task (loadTask already limited it to this organization). */
 async function findComment(req: Request, res: Response): Promise<CommentDocument> {
   const { commentId } = res.locals.validated.params as { commentId: string };
   const comment = await CommentModel.findOne({ _id: commentId, task: req.task!._id, organization: req.organization!._id });
@@ -42,7 +42,7 @@ async function findComment(req: Request, res: Response): Promise<CommentDocument
   return comment;
 }
 
-/** GET .../tasks/:taskNumber/comments?limit=50&cursor=... (any member), oldest first. */
+/** GET /tasks/:taskId/comments?limit=50&cursor=... (any member), oldest first, in pages. */
 export async function listComments(req: Request, res: Response) {
   const { limit, cursor } = res.locals.validated.query as ListCommentsQuery;
 
@@ -57,12 +57,12 @@ export async function listComments(req: Request, res: Response) {
   const comments = page.slice(0, limit);
 
   sendSuccess(res, {
-    comments: comments.map((c) => toResponse(c, req)),
+    comments: comments.map((c) => commentToResponse(c, req)),
     nextCursor: page.length > limit ? String(comments[comments.length - 1]!._id) : null,
   });
 }
 
-/** POST .../tasks/:taskNumber/comments (project members and managers). */
+/** POST /tasks/:taskId/comments (project members and managers). */
 export async function createComment(req: Request, res: Response) {
   const { body } = res.locals.validated.body as { body: string };
   const task = req.task!;
@@ -77,10 +77,10 @@ export async function createComment(req: Request, res: Response) {
   await TaskModel.updateOne({ _id: task._id }, { $inc: { commentCount: 1 } });
 
   await comment.populate({ path: 'author', select: PUBLIC_USER_FIELDS });
-  sendSuccess(res, { comment: toResponse(comment, req) }, 201);
+  sendSuccess(res, { comment: commentToResponse(comment, req) }, 201);
 }
 
-/** PATCH .../comments/:commentId (its author only). */
+/** PATCH /tasks/:taskId/comments/:commentId (its author only). */
 export async function updateComment(req: Request, res: Response) {
   const { body } = res.locals.validated.body as { body: string };
   const comment = await findComment(req, res);
@@ -92,10 +92,10 @@ export async function updateComment(req: Request, res: Response) {
     await comment.save();
   }
   await comment.populate({ path: 'author', select: PUBLIC_USER_FIELDS });
-  sendSuccess(res, { comment: toResponse(comment, req) });
+  sendSuccess(res, { comment: commentToResponse(comment, req) });
 }
 
-/** DELETE .../comments/:commentId (its author, owners, admins, the project lead). */
+/** DELETE /tasks/:taskId/comments/:commentId (its author, owners, admins, the project lead). */
 export async function deleteComment(req: Request, res: Response) {
   const comment = await findComment(req, res);
   if (!canDelete(comment, req)) {

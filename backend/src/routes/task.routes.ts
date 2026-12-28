@@ -1,44 +1,40 @@
 import { Router } from 'express';
 import { createComment, deleteComment, listComments, updateComment } from '../controllers/comment.controller.js';
-import { createLabel, deleteLabel, listLabels, updateLabel } from '../controllers/label.controller.js';
 import {
   createTask,
   deleteTask,
   getTask,
   getTaskByKey,
+  getTaskSummary,
   listTasks,
   moveTask,
   updateTask,
 } from '../controllers/task.controller.js';
-import { requireActiveProject, requireProjectManager } from '../middleware/loadProject.js';
+import { requireActiveProject } from '../middleware/loadProject.js';
 import { loadTask, requireTaskEditor } from '../middleware/loadTask.js';
 import { validate } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import {
   commentBodySchema,
   commentParamsSchema,
-  createLabelSchema,
   createTaskSchema,
-  labelParamsSchema,
   listCommentsQuerySchema,
   listTasksQuerySchema,
   moveTaskSchema,
-  updateLabelSchema,
   updateTaskSchema,
 } from '../validators/task.validators.js';
 
 /*
- * Mounted under /organizations/:orgId/projects/:projectId, after loadProject, so req.project is
- * always a project of this organization. Reading is open to every organization member; every
- * write also needs an active (not archived) project.
+ * Reading is open to every organization member; every write also needs an active (not archived)
+ * project and, except where noted, a project member or manager.
  */
 
-// --- /tasks ---------------------------------------------------------------------------------
+// --- /organizations/:orgId/projects/:projectId/tasks (after loadProject) --------------------
 
-export const taskRouter = Router({ mergeParams: true });
+export const projectTaskRouter = Router({ mergeParams: true });
 
-taskRouter.get('/', validate({ query: listTasksQuerySchema }), asyncHandler(listTasks));
-taskRouter.post(
+projectTaskRouter.get('/', validate({ query: listTasksQuerySchema }), asyncHandler(listTasks));
+projectTaskRouter.post(
   '/',
   requireTaskEditor,
   requireActiveProject,
@@ -46,6 +42,15 @@ taskRouter.post(
   asyncHandler(createTask),
 );
 
+// --- /organizations/:orgId/tasks (behind requireOrgMember) ----------------------------------
+
+export const orgTaskRouter = Router({ mergeParams: true });
+
+// Before '/:taskId', so these words are not read as task ids.
+orgTaskRouter.get('/summary', asyncHandler(getTaskSummary));
+orgTaskRouter.get('/by-key/:taskKey', asyncHandler(getTaskByKey));
+
+/** One task: loadTask finds it only inside this organization and loads its project. */
 const oneTask = Router({ mergeParams: true });
 oneTask.use(loadTask);
 
@@ -53,7 +58,7 @@ oneTask.get('/', asyncHandler(getTask));
 oneTask.patch('/', requireTaskEditor, requireActiveProject, validate({ body: updateTaskSchema }), asyncHandler(updateTask));
 oneTask.post('/move', requireTaskEditor, requireActiveProject, validate({ body: moveTaskSchema }), asyncHandler(moveTask));
 // Creator or manager: checked in the controller (it needs the task).
-oneTask.delete('/', requireTaskEditor, requireActiveProject, asyncHandler(deleteTask));
+oneTask.delete('/', requireActiveProject, asyncHandler(deleteTask));
 
 oneTask.get('/comments', validate({ query: listCommentsQuerySchema }), asyncHandler(listComments));
 oneTask.post(
@@ -77,38 +82,4 @@ oneTask.delete(
   asyncHandler(deleteComment),
 );
 
-taskRouter.use('/:taskNumber', oneTask);
-
-// --- /labels --------------------------------------------------------------------------------
-
-export const labelRouter = Router({ mergeParams: true });
-
-labelRouter.get('/', asyncHandler(listLabels));
-labelRouter.post(
-  '/',
-  requireProjectManager,
-  requireActiveProject,
-  validate({ body: createLabelSchema }),
-  asyncHandler(createLabel),
-);
-labelRouter.patch(
-  '/:labelId',
-  requireProjectManager,
-  requireActiveProject,
-  validate({ params: labelParamsSchema, body: updateLabelSchema }),
-  asyncHandler(updateLabel),
-);
-labelRouter.delete(
-  '/:labelId',
-  requireProjectManager,
-  requireActiveProject,
-  validate({ params: labelParamsSchema }),
-  asyncHandler(deleteLabel),
-);
-
-// --- /organizations/:orgId/tasks -----------------------------------------------------------
-
-/** Organization-wide task routes (behind requireOrgMember). */
-export const orgTaskRouter = Router({ mergeParams: true });
-
-orgTaskRouter.get('/by-key/:taskKey', asyncHandler(getTaskByKey));
+orgTaskRouter.use('/:taskId', oneTask);

@@ -1,10 +1,10 @@
 import { Schema, model, type HydratedDocument, type InferSchemaType } from 'mongoose';
 
-/** Fixed Kanban columns, in board order. */
-export const TASK_STATUSES = ['todo', 'in_progress', 'in_review', 'done'] as const;
+/** The six board columns, in board order. "Open" means every status except `completed`. */
+export const TASK_STATUSES = ['backlog', 'todo', 'in_progress', 'in_review', 'completed', 'blocked'] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 
-export const TASK_PRIORITIES = ['none', 'low', 'medium', 'high', 'urgent'] as const;
+export const TASK_PRIORITIES = ['low', 'medium', 'high', 'urgent'] as const;
 export type TaskPriority = (typeof TASK_PRIORITIES)[number];
 
 const taskSchema = new Schema(
@@ -17,15 +17,16 @@ const taskSchema = new Schema(
     title: { type: String, required: true, trim: true, minlength: 1, maxlength: 200 },
     description: { type: String, trim: true, maxlength: 10000, default: '' },
     status: { type: String, enum: TASK_STATUSES, default: 'todo' },
-    priority: { type: String, enum: TASK_PRIORITIES, default: 'none' },
+    priority: { type: String, enum: TASK_PRIORITIES, default: 'medium' },
     // One person, always a member of the project (unassigned when they leave it).
     assignee: { type: Schema.Types.ObjectId, ref: 'User', default: null },
-    labels: { type: [{ type: Schema.Types.ObjectId, ref: 'Label' }], default: [] },
+    // Free-text tags like "frontend" (up to 10, duplicates ignoring case removed by the validator).
+    labels: { type: [String], default: [] },
     // A calendar day (stored as midnight UTC), shown as "YYYY-MM-DD".
     dueDate: { type: Date, default: null },
     // Order inside its Kanban column: small numbers first, with gaps (see utils/taskPosition.ts).
     position: { type: Number, required: true },
-    // For Month 3 rules ("done but no merged PR", "stuck in review for 4 days").
+    // For the dashboard and Month 3 rules ("completed but no merged PR", "stuck in review for 4 days").
     completedAt: { type: Date, default: null },
     statusChangedAt: { type: Date, default: () => new Date() },
     commentCount: { type: Number, default: 0, min: 0 },
@@ -40,6 +41,8 @@ taskSchema.index({ project: 1, number: 1 }, { unique: true });
 taskSchema.index({ project: 1, status: 1, position: 1 });
 // "My tasks" across an organization.
 taskSchema.index({ organization: 1, assignee: 1, status: 1 });
+// Dashboard summary: an organization's tasks grouped by project.
+taskSchema.index({ organization: 1, project: 1, status: 1 });
 
 export type Task = InferSchemaType<typeof taskSchema>;
 export type TaskDocument = HydratedDocument<Task>;

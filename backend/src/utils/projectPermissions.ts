@@ -31,11 +31,10 @@ export function canDeleteProject(role: Role): boolean {
 /*
  * Task rules (Week 4):
  *
- *   view tasks, labels, comments      every organization member
+ *   view tasks and comments           every organization member
  *   create, edit, move, assign tasks  project members, plus anyone who can manage the project
  *   comment                           the same people
  *   delete a task                     its creator, or a manager
- *   manage labels                     managers
  *   edit a comment                    its author only
  *   delete a comment                  its author, or a manager
  */

@@ -9,7 +9,7 @@
 export const POSITION_GAP = 1000;
 
 /** Below this gap a midpoint is no longer reliable (floating point), so renumber first. */
-const MIN_GAP = 1e-6;
+export const MIN_GAP = 0.001;
 
 /** Position for the bottom of a column whose last task is at `last` (or an empty column). */
 export function positionAtEnd(last: number | null | undefined): number {

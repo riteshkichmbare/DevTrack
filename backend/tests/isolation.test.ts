@@ -5,7 +5,7 @@
  * Outsiders must get the SAME 404 as for an organization that does not exist at all,
  * so they cannot even learn whether Org A exists.
  *
- * Every organization-owned resource (projects, tasks, labels, comments) is checked here.
+ * Every organization-owned resource (projects, tasks, comments) is checked here.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import type request from 'supertest';
@@ -13,7 +13,6 @@ import mongoose from 'mongoose';
 import { createApp } from '../src/app.js';
 import { OrganizationModel } from '../src/models/organization.model.js';
 import { CommentModel } from '../src/models/comment.model.js';
-import { LabelModel } from '../src/models/label.model.js';
 import { ProjectModel } from '../src/models/project.model.js';
 import { TaskModel } from '../src/models/task.model.js';
 import { UserModel } from '../src/models/user.model.js';
@@ -141,83 +140,77 @@ describe('projects isolation', () => {
   });
 });
 
-describe('tasks, labels and comments isolation', () => {
-  /** Org A: project SEC with task SEC-1, a label and a comment. Org B: Bob's own project BOB. */
+describe('tasks and comments isolation', () => {
+  /** Org A: project SEC with task SEC-1 and a comment. Org B: Bob's own project BOB with task BOB-1. */
   async function setUp() {
-    const a = `/api/v1/organizations/${orgA.id}/projects`;
-    const secret = (await alice.agent.post(a).send({ name: 'Secret Project', key: 'SEC' })).body.data.project;
-    const label = (await alice.agent.post(`${a}/${secret.id}/labels`).send({ name: 'Secret', color: '#000000' })).body.data
-      .label;
-    const task = (await alice.agent.post(`${a}/${secret.id}/tasks`).send({ title: 'Secret task', labelIds: [label.id] }))
-      .body.data.task;
-    const comment = (await alice.agent.post(`${a}/${secret.id}/tasks/1/comments`).send({ body: 'Secret comment' })).body.data
+    const a = `/api/v1/organizations/${orgA.id}`;
+    const secret = (await alice.agent.post(`${a}/projects`).send({ name: 'Secret Project', key: 'SEC' })).body.data.project;
+    const task = (await alice.agent.post(`${a}/projects/${secret.id}/tasks`).send({ title: 'Secret task' })).body.data.task;
+    const comment = (await alice.agent.post(`${a}/tasks/${task.id}/comments`).send({ body: 'Secret comment' })).body.data
       .comment;
 
-    const b = `/api/v1/organizations/${orgB.id}/projects`;
-    const own = (await bob.agent.post(b).send({ name: 'Bob Project', key: 'BOB' })).body.data.project;
-    return { secret, label, task, comment, own, ownUrl: `${b}/${own.id}` };
+    const b = `/api/v1/organizations/${orgB.id}`;
+    const own = (await bob.agent.post(`${b}/projects`).send({ name: 'Bob Project', key: 'BOB' })).body.data.project;
+    const ownTask = (await bob.agent.post(`${b}/projects/${own.id}/tasks`).send({ title: 'Mine' })).body.data.task;
+    return { a, b, secret, task, comment, own, ownTask };
   }
 
   it('Bob cannot reach Org A tasks through Org A URLs', async () => {
-    const { secret } = await setUp();
-    const base = `/api/v1/organizations/${orgA.id}/projects/${secret.id}`;
+    const { a, secret, task } = await setUp();
 
-    expect((await bob.agent.get(`${base}/tasks`)).status).toBe(404);
-    expect((await bob.agent.get(`${base}/tasks/1`)).status).toBe(404);
-    expect((await bob.agent.get(`${base}/labels`)).status).toBe(404);
-    expect((await bob.agent.get(`/api/v1/organizations/${orgA.id}/tasks/by-key/SEC-1`)).status).toBe(404);
+    expect((await bob.agent.get(`${a}/projects/${secret.id}/tasks`)).status).toBe(404);
+    expect((await bob.agent.get(`${a}/tasks/${task.id}`)).status).toBe(404);
+    expect((await bob.agent.get(`${a}/tasks/summary`)).status).toBe(404);
+    expect((await bob.agent.get(`${a}/tasks/by-key/SEC-1`)).status).toBe(404);
   });
 
-  it("Bob cannot reach Org A tasks, labels or comments through HIS OWN organization's URL", async () => {
-    const { secret, label, comment } = await setUp();
-    const base = `/api/v1/organizations/${orgB.id}/projects/${secret.id}`;
+  it("Bob cannot reach Org A tasks or comments through HIS OWN organization's URL", async () => {
+    const { b, secret, task, comment } = await setUp();
 
     const attempts = [
-      bob.agent.get(`${base}/tasks`),
-      bob.agent.post(`${base}/tasks`).send({ title: 'Planted' }),
-      bob.agent.get(`${base}/tasks/1`),
-      bob.agent.patch(`${base}/tasks/1`).send({ title: 'Hacked' }),
-      bob.agent.post(`${base}/tasks/1/move`).send({ status: 'done' }),
-      bob.agent.delete(`${base}/tasks/1`),
-      bob.agent.get(`${base}/tasks/1/comments`),
-      bob.agent.post(`${base}/tasks/1/comments`).send({ body: 'Planted' }),
-      bob.agent.delete(`${base}/tasks/1/comments/${comment.id}`),
-      bob.agent.patch(`${base}/labels/${label.id}`).send({ name: 'Hacked' }),
-      bob.agent.delete(`${base}/labels/${label.id}`),
+      bob.agent.get(`${b}/projects/${secret.id}/tasks`),
+      bob.agent.post(`${b}/projects/${secret.id}/tasks`).send({ title: 'Planted' }),
+      bob.agent.get(`${b}/tasks/${task.id}`),
+      bob.agent.patch(`${b}/tasks/${task.id}`).send({ title: 'Hacked', status: 'completed' }),
+      bob.agent.post(`${b}/tasks/${task.id}/move`).send({ status: 'completed' }),
+      bob.agent.delete(`${b}/tasks/${task.id}`),
+      bob.agent.get(`${b}/tasks/${task.id}/comments`),
+      bob.agent.post(`${b}/tasks/${task.id}/comments`).send({ body: 'Planted' }),
+      bob.agent.delete(`${b}/tasks/${task.id}/comments/${comment.id}`),
+      bob.agent.get(`${b}/tasks/by-key/SEC-1`),
     ];
     for (const res of await Promise.all(attempts)) expect(res.status).toBe(404);
 
-    expect(await TaskModel.findOne({ title: 'Secret task' })).toMatchObject({ status: 'todo', commentCount: 1 });
-    expect(await TaskModel.countDocuments()).toBe(1);
+    expect(await TaskModel.findById(task.id)).toMatchObject({ title: 'Secret task', status: 'todo', commentCount: 1 });
+    expect(await TaskModel.countDocuments({ organization: orgA.id })).toBe(1);
     expect(await CommentModel.countDocuments()).toBe(1);
-    expect(await LabelModel.findById(label.id)).toMatchObject({ name: 'Secret' });
   });
 
-  it("Bob's own project cannot point at Org A's task, label or comment", async () => {
-    const { label, task, comment, ownUrl } = await setUp();
-    await bob.agent.post(`${ownUrl}/tasks`).send({ title: 'Mine' }); // BOB-1
+  it("Bob's own task cannot reach Org A's comment or use Org A's task as a neighbour", async () => {
+    const { b, task, comment, ownTask } = await setUp();
 
-    // Org A's label on his task.
-    expect((await bob.agent.post(`${ownUrl}/tasks`).send({ title: 'x', labelIds: [label.id] })).status).toBe(400);
-    expect((await bob.agent.patch(`${ownUrl}/tasks/1`).send({ labelIds: [label.id] })).status).toBe(400);
-    // Org A's label and comment through his project.
-    expect((await bob.agent.delete(`${ownUrl}/labels/${label.id}`)).status).toBe(404);
-    expect((await bob.agent.delete(`${ownUrl}/tasks/1/comments/${comment.id}`)).status).toBe(404);
-    // Org A's task as a Kanban neighbour.
-    expect((await bob.agent.post(`${ownUrl}/tasks/1/move`).send({ status: 'todo', beforeId: task.id })).status).toBe(400);
-    // Alice's task key in Bob's organization.
-    expect((await bob.agent.get(`/api/v1/organizations/${orgB.id}/tasks/by-key/SEC-1`)).status).toBe(404);
+    expect((await bob.agent.delete(`${b}/tasks/${ownTask.id}/comments/${comment.id}`)).status).toBe(404);
+    expect((await bob.agent.patch(`${b}/tasks/${ownTask.id}/comments/${comment.id}`).send({ body: 'x' })).status).toBe(404);
+    expect((await bob.agent.post(`${b}/tasks/${ownTask.id}/move`).send({ status: 'todo', beforeId: task.id })).status).toBe(
+      400,
+    );
+    expect(await CommentModel.findById(comment.id)).toMatchObject({ body: 'Secret comment' });
+  });
 
-    expect(await CommentModel.countDocuments()).toBe(1);
-    expect(await LabelModel.countDocuments()).toBe(1);
+  it('Org B summary never counts Org A tasks', async () => {
+    const { b } = await setUp();
+    const res = await bob.agent.get(`${b}/tasks/summary`);
+    expect(res.body.data.summary).toMatchObject({ open: 1, byProject: [{ key: 'BOB', open: 1 }] });
   });
 
   it('an "organization" or "project" in the body is ignored', async () => {
-    const { secret, ownUrl } = await setUp();
-    const res = await bob.agent.post(`${ownUrl}/tasks`).send({ title: 'Sneaky', organization: orgA.id, project: secret.id });
+    const { b, own, secret } = await setUp();
+    const res = await bob.agent
+      .post(`${b}/projects/${own.id}/tasks`)
+      .send({ title: 'Sneaky', organization: orgA.id, project: secret.id });
 
     expect(res.status).toBe(201);
-    expect(res.body.data.task).toMatchObject({ key: 'BOB-1', organizationId: orgB.id });
+    expect(res.body.data.task).toMatchObject({ key: 'BOB-2', organizationId: orgB.id, projectId: own.id });
     expect(await TaskModel.countDocuments({ project: secret.id })).toBe(1);
   });
 });

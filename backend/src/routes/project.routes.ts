@@ -15,7 +15,7 @@ import { loadProject, requireActiveProject, requireProjectManager } from '../mid
 import { requireRole } from '../middleware/requireRole.js';
 import { validate } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
-import { labelRouter, taskRouter } from './task.routes.js';
+import { projectTaskRouter } from './task.routes.js';
 import {
   addProjectMemberSchema,
   createProjectSchema,
@@ -72,8 +72,7 @@ projectRouter.delete(
   asyncHandler(removeProjectMember),
 );
 
-projectRouter.use('/tasks', taskRouter);
-projectRouter.use('/labels', labelRouter);
+projectRouter.use('/tasks', projectTaskRouter);
 
 router.use('/:projectId', projectRouter);
 

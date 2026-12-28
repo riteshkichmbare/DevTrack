@@ -212,7 +212,7 @@ export async function deleteProject(req: Request, res: Response) {
   if (project.status !== 'archived') {
     throw new ApiError(409, 'Archive the project before deleting it', 'PROJECT_NOT_ARCHIVED');
   }
-  // Tasks, comments and labels go with it: all or nothing.
+  // Its tasks and comments go with it: all or nothing.
   await runInTransaction(async (session) => {
     await deleteProjectContent(project._id, session);
     await ProjectModel.deleteOne({ _id: project._id, organization: project.organization }, { session });
