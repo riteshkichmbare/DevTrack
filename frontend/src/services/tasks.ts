@@ -1,0 +1,44 @@
+import { api } from './api';
+import type { CreateTaskInput, Task, TaskComment, TaskSummary, UpdateTaskInput } from '@/types/task';
+
+const org = (orgId: string) => `/organizations/${encodeURIComponent(orgId)}`;
+const taskPath = (orgId: string, taskId: string) => `${org(orgId)}/tasks/${encodeURIComponent(taskId)}`;
+
+export async function listProjectTasks(orgId: string, projectId: string): Promise<Task[]> {
+  const data = await api<{ tasks: Task[] }>(`${org(orgId)}/projects/${encodeURIComponent(projectId)}/tasks`);
+  return data.tasks;
+}
+
+export async function createTask(orgId: string, projectId: string, input: CreateTaskInput): Promise<Task> {
+  const data = await api<{ task: Task }>(`${org(orgId)}/projects/${encodeURIComponent(projectId)}/tasks`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+  return data.task;
+}
+
+export async function getTask(orgId: string, taskId: string): Promise<{ task: Task; comments: TaskComment[] }> {
+  return api<{ task: Task; comments: TaskComment[] }>(taskPath(orgId, taskId));
+}
+
+export async function updateTask(orgId: string, taskId: string, input: UpdateTaskInput): Promise<Task> {
+  const data = await api<{ task: Task }>(taskPath(orgId, taskId), { method: 'PATCH', body: JSON.stringify(input) });
+  return data.task;
+}
+
+export async function deleteTask(orgId: string, taskId: string): Promise<void> {
+  await api(taskPath(orgId, taskId), { method: 'DELETE' });
+}
+
+export async function addComment(orgId: string, taskId: string, body: string): Promise<TaskComment> {
+  const data = await api<{ comment: TaskComment }>(`${taskPath(orgId, taskId)}/comments`, {
+    method: 'POST',
+    body: JSON.stringify({ body }),
+  });
+  return data.comment;
+}
+
+export async function getTaskSummary(orgId: string): Promise<TaskSummary> {
+  const data = await api<{ summary: TaskSummary }>(`${org(orgId)}/tasks/summary`);
+  return data.summary;
+}

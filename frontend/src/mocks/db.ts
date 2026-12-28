@@ -1,81 +1,126 @@
 /**
- * In-browser fake database for the organization API (development only).
- * Each user has their own list, so two test accounts never see each other's organizations.
- * Saved in localStorage so data survives a page refresh.
+ * In-browser fake database for the task API (development only, until Person A's tasks backend exists).
+ * Saved in localStorage so tasks survive a page refresh. Organizations, members and projects are NOT
+ * stored here: the handlers read them from the real backend.
  * Reset from the browser console: __devtrackMocks.reset()
  */
-import type { Organization, OrgRole } from '@/types/organization';
+import type { TaskPriority, TaskStatus } from '@/types/task';
 
-const KEY = 'devtrack:mock-db';
+const KEY = 'devtrack:mock-tasks';
 
-/** Organizations per user id. */
-type MockDb = { byUser: Record<string, Organization[]> };
+export type StoredTask = {
+  id: string;
+  orgId: string;
+  projectId: string;
+  number: number;
+  title: string;
+  description: string;
+  status: TaskStatus;
+  priority: TaskPriority;
+  position: number;
+  assigneeId: string | null;
+  dueDate: string | null;
+  labels: string[];
+  createdBy: { userId: string; name: string };
+  completedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type StoredComment = {
+  id: string;
+  taskId: string;
+  authorId: string;
+  body: string;
+  createdAt: string;
+};
+
+type MockDb = { tasks: StoredTask[]; comments: StoredComment[]; counters: Record<string, number> };
+
+const empty = (): MockDb => ({ tasks: [], comments: [], counters: {} });
 
 function load(): MockDb {
   try {
     const raw = localStorage.getItem(KEY);
     const parsed = raw ? (JSON.parse(raw) as Partial<MockDb>) : null;
-    if (parsed?.byUser) return parsed as MockDb;
+    if (parsed?.tasks && parsed.comments && parsed.counters) return parsed as MockDb;
   } catch {
     /* fall through to an empty db */
   }
-  return { byUser: {} };
+  return empty();
 }
 
 function save(db: MockDb) {
   localStorage.setItem(KEY, JSON.stringify(db));
 }
 
-function slugify(name: string, taken: Set<string>): string {
-  const base =
-    name
-      .toLowerCase()
-      .normalize('NFKD')
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 50) || 'org';
-  let slug = base;
-  for (let i = 2; taken.has(slug); i++) slug = `${base}-${i}`;
-  return slug;
-}
-
-function newId(): string {
-  // 24 hex chars, shaped like a MongoDB ObjectId.
+/** 24 hex characters, like a MongoDB id. */
+export function fakeId(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 export const mockDb = {
-  list(userId: string): Organization[] {
-    return load().byUser[userId] ?? [];
+  tasksOfProject(projectId: string): StoredTask[] {
+    return load().tasks.filter((t) => t.projectId === projectId);
   },
-  get(userId: string, id: string): Organization | undefined {
-    return this.list(userId).find((o) => o.id === id);
+
+  tasksOfOrg(orgId: string): StoredTask[] {
+    return load().tasks.filter((t) => t.orgId === orgId);
   },
-  create(userId: string, name: string, role: OrgRole = 'owner'): Organization {
+
+  task(orgId: string, taskId: string): StoredTask | undefined {
+    return load().tasks.find((t) => t.id === taskId && t.orgId === orgId);
+  },
+
+  /** Next task number for a project: counts up, never reused. */
+  nextNumber(projectId: string): number {
     const db = load();
-    const orgs = (db.byUser[userId] ??= []);
-    const now = new Date().toISOString();
-    const org: Organization = {
-      id: newId(),
-      name,
-      slug: slugify(name, new Set(Object.values(db.byUser).flat().map((o) => o.slug))),
-      role,
-      createdAt: now,
-      updatedAt: now,
-    };
-    orgs.push(org);
+    db.counters[projectId] = (db.counters[projectId] ?? 0) + 1;
     save(db);
-    return org;
+    return db.counters[projectId];
   },
-  rename(userId: string, id: string, name: string): Organization | undefined {
+
+  insertTask(task: StoredTask) {
     const db = load();
-    const org = db.byUser[userId]?.find((o) => o.id === id);
-    if (!org) return undefined;
-    org.name = name;
-    org.updatedAt = new Date().toISOString();
+    db.tasks.push(task);
     save(db);
-    return org;
   },
+
+  updateTask(taskId: string, changes: Partial<StoredTask>): StoredTask {
+    const db = load();
+    const task = db.tasks.find((t) => t.id === taskId)!;
+    Object.assign(task, changes, { updatedAt: new Date().toISOString() });
+    save(db);
+    return task;
+  },
+
+  /** Renumbers one column 1000, 2000, ... when positions get too close. */
+  renumberColumn(projectId: string, status: TaskStatus) {
+    const db = load();
+    db.tasks
+      .filter((t) => t.projectId === projectId && t.status === status)
+      .sort((a, b) => a.position - b.position)
+      .forEach((t, i) => (t.position = (i + 1) * 1000));
+    save(db);
+  },
+
+  deleteTask(taskId: string) {
+    const db = load();
+    db.tasks = db.tasks.filter((t) => t.id !== taskId);
+    db.comments = db.comments.filter((c) => c.taskId !== taskId);
+    save(db);
+  },
+
+  comments(taskId: string): StoredComment[] {
+    return load().comments.filter((c) => c.taskId === taskId);
+  },
+
+  insertComment(comment: StoredComment) {
+    const db = load();
+    db.comments.push(comment);
+    save(db);
+  },
+
   reset() {
     localStorage.removeItem(KEY);
   },

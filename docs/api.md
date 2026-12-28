@@ -530,3 +530,163 @@ Also clears the lead if it was this user.
 When a member is removed or leaves (`DELETE /organizations/:orgId/members/:userId`), they are also taken off
 every project in that organization and cleared as lead (`removeUserFromOrganizationProjects` in
 `backend/src/utils/projectMembership.ts`), so no project points at someone who left.
+
+## Tasks (proposed, Week 4)
+
+> **Status: proposed by Person B, to agree with Person A.** The frontend board is built against this
+> contract with MSW mocks (`frontend/src/mocks`, `VITE_ENABLE_MOCKS=true`). When the real endpoints
+> exist, turn the mocks off; any difference means either the code or this section must change.
+
+Tasks live under the organization, like projects, so the organization access rules apply automatically
+(outsiders and other organizations get `404`).
+
+### Statuses, priorities and order
+
+- `status`: `backlog`, `todo`, `in_progress`, `in_review`, `completed`, `blocked` (the six board columns).
+  "Open" means every status except `completed`.
+- `priority`: `low`, `medium` (default), `high`, `urgent`.
+- `position`: a number that orders tasks **inside one column** (smaller = higher up).
+  - A new task goes to the bottom: `position = (largest position in that column) + 1000`, or `1000` if empty.
+  - Moving a task: the client sends the new `status` and a `position` **between its new neighbours**
+    (the midpoint; `before / 2` at the top; `after + 1000` at the bottom). Only the moved task changes.
+  - If two neighbours get closer than `0.001`, the server renumbers that column (1000, 2000, …) and the
+    client refetches the board.
+- `key`: `<project key>-<number>`, e.g. `WEB-12`. Numbers count up per project, start at 1 and are never reused.
+- `dueDate`: a calendar day `"YYYY-MM-DD"` (no time zone), or `null`. **Overdue** = `dueDate` before today and status not `completed`.
+- `labels`: up to 10 strings, each 1–30 characters, trimmed; duplicates (case-insensitive) are dropped.
+- `completedAt` is set when the status becomes `completed` and cleared when it leaves it.
+
+### Who can do what
+
+| Action | Who |
+|---|---|
+| See a project's tasks and comments | any member of the organization |
+| Create, edit, move tasks; comment | project members, plus admins and owners |
+| Delete a task | its creator, the project's managers (`canManage`), admins and owners |
+| Anything that changes an **archived** project's tasks | nobody: `409 PROJECT_ARCHIVED` |
+
+The task object's `canDelete` tells the UI whether to show **Delete**.
+
+### Task object
+
+```json
+{
+  "id": "6680cc...",
+  "projectId": "6670bb...",
+  "key": "WEB-12",
+  "number": 12,
+  "title": "Build the pricing section",
+  "description": "",
+  "status": "in_progress",
+  "priority": "high",
+  "position": 3000,
+  "assignee": { "userId": "665f1c...", "name": "Ritesh", "email": "ritesh@example.com", "avatarUrl": null },
+  "dueDate": "2027-01-05",
+  "labels": ["frontend", "design"],
+  "createdBy": { "userId": "665f1c...", "name": "Ritesh" },
+  "commentCount": 2,
+  "completedAt": null,
+  "createdAt": "2026-12-28T10:00:00.000Z",
+  "updatedAt": "2026-12-28T10:00:00.000Z",
+  "canDelete": true
+}
+```
+
+`assignee` must be a member of the project (otherwise `400`); `null` when unassigned.
+
+### Comment object
+
+```json
+{
+  "id": "6690dd...",
+  "taskId": "6680cc...",
+  "author": { "userId": "665f1c...", "name": "Ritesh", "email": "ritesh@example.com", "avatarUrl": null },
+  "body": "Started on this today.",
+  "createdAt": "2026-12-28T11:00:00.000Z"
+}
+```
+
+### GET `/organizations/:orgId/projects/:projectId/tasks` (any member)
+
+Every task of the project, **not paginated** (the board needs them all), sorted by `status` then `position`.
+
+| Status | Result |
+|---|---|
+| 200 | `{ "tasks": Task[] }` |
+| 404 | `NOT_FOUND` |
+
+### POST `/organizations/:orgId/projects/:projectId/tasks`
+
+Body: `{ "title": "...", "status"?: "todo", "description"?: "", "priority"?: "medium", "assigneeId"?: "...", "dueDate"?: "2027-01-05", "labels"?: [] }`
+
+Title 1–200 characters, description up to 10 000. Default status `todo`. The server assigns `key`, `number` and `position`.
+
+| Status | Result |
+|---|---|
+| 201 | `{ "task": Task }` |
+| 400 | `VALIDATION_ERROR`, or an assignee who is not a project member |
+| 403 | `FORBIDDEN` |
+| 404 | `NOT_FOUND` |
+| 409 | `PROJECT_ARCHIVED` |
+
+### GET `/organizations/:orgId/tasks/:taskId` (any member)
+
+| Status | Result |
+|---|---|
+| 200 | `{ "task": Task, "comments": Comment[] }` (comments oldest first) |
+| 404 | `NOT_FOUND` |
+
+### PATCH `/organizations/:orgId/tasks/:taskId`
+
+Body: any of `title`, `description`, `status`, `position`, `priority`, `assigneeId` (`null` unassigns), `dueDate` (`null` clears), `labels`.
+
+| Status | Result |
+|---|---|
+| 200 | `{ "task": Task }` |
+| 400 | `VALIDATION_ERROR` (including an empty body) |
+| 403 | `FORBIDDEN` |
+| 404 | `NOT_FOUND` |
+| 409 | `PROJECT_ARCHIVED` |
+
+### DELETE `/organizations/:orgId/tasks/:taskId`
+
+Deletes the task and its comments.
+
+| Status | Result |
+|---|---|
+| 200 | `null` |
+| 403 | `FORBIDDEN` |
+| 404 | `NOT_FOUND` |
+| 409 | `PROJECT_ARCHIVED` |
+
+### POST `/organizations/:orgId/tasks/:taskId/comments`
+
+Body: `{ "body": "..." }` (1–5000 characters after trimming).
+
+| Status | Result |
+|---|---|
+| 201 | `{ "comment": Comment }` |
+| 400 | `VALIDATION_ERROR` |
+| 403 | `FORBIDDEN` |
+| 404 | `NOT_FOUND` |
+| 409 | `PROJECT_ARCHIVED` |
+
+### GET `/organizations/:orgId/tasks/summary` (any member)
+
+Numbers for the dashboard cards, over the organization's **active** projects. "This week" starts on Monday 00:00 UTC.
+
+```json
+{
+  "summary": {
+    "open": 14,
+    "overdue": 3,
+    "assignedToMe": 5,
+    "completedThisWeek": 7,
+    "byProject": [
+      { "projectId": "6670bb...", "name": "Website", "key": "WEB", "open": 9, "overdue": 2, "assignedToMe": 3, "completedThisWeek": 4 }
+    ]
+  }
+}
+```
+
+`assignedToMe` counts **open** tasks only. `byProject` lists every active project, sorted by name, so each card can link to the right board.

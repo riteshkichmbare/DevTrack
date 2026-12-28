@@ -1,5 +1,5 @@
 import { Link, useParams } from 'react-router-dom';
-import { Archive, ArrowLeft, Crown, FolderX } from 'lucide-react';
+import { Archive, ArrowLeft, Crown, FolderKanban, FolderX } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -64,7 +64,15 @@ export function ProjectDetailPage() {
             </Badge>
           )}
         </div>
-        <h1 className="text-3xl font-bold tracking-tight">{project.name}</h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-3xl font-bold tracking-tight">{project.name}</h1>
+          <Button asChild>
+            <Link to={`/app/o/${orgId}/projects/${project.id}/board`}>
+              <FolderKanban />
+              Open board
+            </Link>
+          </Button>
+        </div>
         {project.description && <p className="max-w-3xl whitespace-pre-line text-muted-foreground">{project.description}</p>}
       </div>
 

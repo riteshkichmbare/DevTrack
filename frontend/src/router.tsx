@@ -15,6 +15,7 @@ import { DashboardPage } from './pages/DashboardPage';
 import { OrgSettingsPage } from './pages/OrgSettingsPage';
 import { ProjectsPage } from './pages/ProjectsPage';
 import { ProjectDetailPage } from './pages/ProjectDetailPage';
+import { BoardPage } from './pages/BoardPage';
 import { ProfileSettingsPage } from './pages/ProfileSettingsPage';
 import { MembersPage } from './pages/MembersPage';
 import { AcceptInvitePage } from './pages/AcceptInvitePage';
@@ -64,6 +65,8 @@ export const router = createBrowserRouter([
               { path: 'settings', element: <OrgSettingsPage /> },
               { path: 'projects', element: <ProjectsPage /> },
               { path: 'projects/:projectId', element: <ProjectDetailPage /> },
+              // ?task=<id> opens the task panel; ?q=&assignee=&priority=&label=&view= filter the board.
+              { path: 'projects/:projectId/board', element: <BoardPage /> },
             ],
           },
         ],

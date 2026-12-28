@@ -1,0 +1,68 @@
+import type { ProjectPerson } from './project';
+
+// Keep in sync with docs/api.md, "Tasks (proposed, Week 4)".
+
+export const TASK_STATUSES = ['backlog', 'todo', 'in_progress', 'in_review', 'completed', 'blocked'] as const;
+export type TaskStatus = (typeof TASK_STATUSES)[number];
+
+export const TASK_PRIORITIES = ['low', 'medium', 'high', 'urgent'] as const;
+export type TaskPriority = (typeof TASK_PRIORITIES)[number];
+
+export type Task = {
+  id: string;
+  projectId: string;
+  /** Project key + number, e.g. WEB-12. */
+  key: string;
+  number: number;
+  title: string;
+  description: string;
+  status: TaskStatus;
+  priority: TaskPriority;
+  /** Order inside its column: smaller is higher up. */
+  position: number;
+  assignee: ProjectPerson | null;
+  /** A calendar day, "YYYY-MM-DD". */
+  dueDate: string | null;
+  labels: string[];
+  createdBy: { userId: string; name: string };
+  commentCount: number;
+  completedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  /** Whether the current user may delete it (the server still checks). */
+  canDelete: boolean;
+};
+
+export type TaskComment = {
+  id: string;
+  taskId: string;
+  author: ProjectPerson;
+  body: string;
+  createdAt: string;
+};
+
+export type CreateTaskInput = {
+  title: string;
+  status?: TaskStatus;
+  description?: string;
+  priority?: TaskPriority;
+  assigneeId?: string | null;
+  dueDate?: string | null;
+  labels?: string[];
+};
+
+export type UpdateTaskInput = Partial<Omit<CreateTaskInput, 'title'>> & {
+  title?: string;
+  position?: number;
+};
+
+export type TaskSummaryCounts = {
+  open: number;
+  overdue: number;
+  assignedToMe: number;
+  completedThisWeek: number;
+};
+
+export type TaskSummary = TaskSummaryCounts & {
+  byProject: (TaskSummaryCounts & { projectId: string; name: string; key: string })[];
+};
