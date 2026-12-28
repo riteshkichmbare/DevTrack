@@ -3,6 +3,8 @@ export type User = {
   name: string;
   email: string;
   avatarUrl?: string | null;
+  /** The organization to open after login; null when the user has none yet (show onboarding). */
+  lastOrganizationId?: string | null;
   createdAt: string;
 };
 

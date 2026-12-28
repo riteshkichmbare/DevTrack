@@ -39,7 +39,7 @@ const router = Router();
 router.post('/register', authLimiter, validate({ body: registerSchema }), asyncHandler(register));
 router.post('/login', authLimiter, validate({ body: loginSchema }), asyncHandler(login));
 router.post('/logout', logout);
-router.get('/me', requireAuth, me);
+router.get('/me', requireAuth, asyncHandler(me));
 
 router.post('/forgot-password', authLimiter, validate({ body: forgotPasswordSchema }), asyncHandler(forgotPassword));
 router.post('/reset-password', authLimiter, validate({ body: resetPasswordSchema }), asyncHandler(resetPassword));

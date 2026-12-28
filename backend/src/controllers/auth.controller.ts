@@ -2,6 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import { env } from '../config/env.js';
+import { MembershipModel } from '../models/membership.model.js';
 import { UserModel } from '../models/user.model.js';
 import { ApiError } from '../utils/ApiError.js';
 import { sendSuccess } from '../utils/apiResponse.js';
@@ -88,8 +89,20 @@ export function logout(_req: Request, res: Response) {
   sendSuccess(res, null);
 }
 
-export function me(req: Request, res: Response) {
-  sendSuccess(res, { user: req.user });
+export async function me(req: Request, res: Response) {
+  const user = req.user!;
+
+  // lastOrganizationId tells the frontend which organization to open. If the user has since left
+  // (or been removed from) that organization, forget it instead of pointing them at a 404.
+  if (user.lastOrganization) {
+    const stillMember = await MembershipModel.exists({ organization: user.lastOrganization, user: user._id });
+    if (!stillMember) {
+      user.lastOrganization = null;
+      await UserModel.updateOne({ _id: user._id }, { lastOrganization: null });
+    }
+  }
+
+  sendSuccess(res, { user });
 }
 
 // --- Forgot / reset password -------------------------------------------------------------

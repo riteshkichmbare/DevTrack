@@ -28,10 +28,15 @@ Never includes the password or its hash.
   "id": "665f1c...",
   "name": "Ritesh Kumar",
   "email": "ritesh@example.com",
+  "avatarUrl": null,
+  "lastOrganizationId": "6660aa...",
   "createdAt": "2026-12-23T10:00:00.000Z",
   "updatedAt": "2026-12-23T10:00:00.000Z"
 }
 ```
+
+`lastOrganizationId` is the organization to open after login, or `null` if the user has none
+(then show the create-organization onboarding page).
 
 ## Auth
 
@@ -127,3 +132,91 @@ On failure it redirects to `CLIENT_URL/login?error=<code>`:
 | `google_not_configured` | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` are not set on the server |
 
 Users who signed up with Google have no password. They can set one with "Forgot password".
+
+## Organizations
+
+Every route below needs the auth cookie (otherwise `401`).
+
+### Roles
+
+Stored on the membership, so a user can be the owner of one organization and a member of another.
+
+| Action | owner | admin | member |
+|---|:-:|:-:|:-:|
+| View the organization and its data | yes | yes | yes |
+| Rename the organization | yes | yes | no (`403`) |
+| Invite people and change roles (Week 3) | yes | yes | no |
+| Delete the organization (later) | yes | no | no |
+
+### Access rules
+
+- Not a member, or the organization does not exist: **`404 NOT_FOUND`** (the same response, so outsiders cannot tell whether an organization exists).
+- A member whose role is too low: **`403 FORBIDDEN`**.
+- Anything organization-owned (projects, tasks...) lives under `/organizations/:orgId/...` and gets these checks automatically.
+
+### Organization object
+
+```json
+{
+  "id": "6660aa...",
+  "name": "College Project",
+  "slug": "college-project",
+  "role": "owner",
+  "createdBy": "665f1c...",
+  "createdAt": "2026-12-28T10:00:00.000Z",
+  "updatedAt": "2026-12-28T10:00:00.000Z"
+}
+```
+
+- `role` is the **current user's** role in this organization.
+- `slug` is for frontend URLs (`/app/college-project`). It is unique, set once from the name and never changes, even on rename. A taken name gets a suffix (`college-project-x7k2`).
+
+### POST `/organizations`
+
+Body: `{ "name": "College Project" }` (trimmed, 2–60 characters)
+
+The creator becomes the **owner**, and it becomes their `lastOrganizationId`.
+
+| Status | Result |
+|---|---|
+| 201 | `{ "organization": Organization }` |
+| 400 | `VALIDATION_ERROR` |
+
+### GET `/organizations`
+
+| Status | Result |
+|---|---|
+| 200 | `{ "organizations": Organization[] }`: only the user's own, oldest first, each with their `role`. Empty for a new user. |
+
+### GET `/organizations/:orgId` (members)
+
+| Status | Result |
+|---|---|
+| 200 | `{ "organization": Organization }` |
+| 404 | `NOT_FOUND` |
+
+### PATCH `/organizations/:orgId` (admin or owner)
+
+Body: `{ "name": "New Name" }`. The slug stays the same.
+
+| Status | Result |
+|---|---|
+| 200 | `{ "organization": Organization }` |
+| 400 | `VALIDATION_ERROR` |
+| 403 | `FORBIDDEN`: members cannot rename |
+| 404 | `NOT_FOUND` |
+
+### POST `/organizations/:orgId/switch` (members)
+
+Remembers this organization as the one to open after login (`lastOrganizationId` in `/auth/me`).
+Call it when the user picks an organization in the switcher.
+
+| Status | Result |
+|---|---|
+| 200 | `{ "organization": Organization }` |
+| 404 | `NOT_FOUND` |
+
+### Frontend flow after login
+
+1. `GET /auth/me`. If `lastOrganizationId` is set, open that organization.
+2. Otherwise `GET /organizations`. If it is empty, show the create-organization page; if not, open the first one and call `/switch`.

@@ -10,6 +10,8 @@ const userSchema = new Schema(
     // Google account id ("sub" claim). sparse: the unique rule ignores users without one.
     googleId: { type: String, unique: true, sparse: true, select: false },
     avatarUrl: { type: String, default: null },
+    // The organization to open after login. Changed by POST /organizations/:orgId/switch.
+    lastOrganization: { type: Schema.Types.ObjectId, ref: 'Organization', default: null },
 
     // Password reset: only the SHA-256 hash of the emailed token is stored.
     passwordResetTokenHash: { type: String, select: false },
@@ -23,6 +25,8 @@ const userSchema = new Schema(
       // Shape every user sent to the client: `id` instead of `_id`, and never secrets.
       transform: (_doc, ret: Record<string, unknown>) => {
         ret.id = String(ret._id);
+        ret.lastOrganizationId = ret.lastOrganization ? String(ret.lastOrganization) : null;
+        delete ret.lastOrganization;
         delete ret._id;
         delete ret.__v;
         delete ret.passwordHash;

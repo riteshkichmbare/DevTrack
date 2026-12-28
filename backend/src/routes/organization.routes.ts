@@ -1,0 +1,36 @@
+import { Router } from 'express';
+import {
+  createOrganization,
+  getOrganization,
+  listOrganizations,
+  switchOrganization,
+  updateOrganization,
+} from '../controllers/organization.controller.js';
+import { requireAuth } from '../middleware/requireAuth.js';
+import { requireOrgMember } from '../middleware/requireOrgMember.js';
+import { requireRole } from '../middleware/requireRole.js';
+import { validate } from '../middleware/validate.js';
+import { asyncHandler } from '../utils/asyncHandler.js';
+import { createOrganizationSchema, updateOrganizationSchema } from '../validators/organization.validators.js';
+
+const router = Router();
+router.use(requireAuth);
+
+router.get('/', asyncHandler(listOrganizations));
+router.post('/', validate({ body: createOrganizationSchema }), asyncHandler(createOrganization));
+
+/**
+ * Everything under /organizations/:orgId. requireOrgMember runs first for ALL of these routes,
+ * so anything mounted here later (projects, tasks...) is automatically limited to members:
+ *   orgRouter.use('/projects', projectRoutes);
+ */
+export const orgRouter = Router({ mergeParams: true });
+orgRouter.use(requireOrgMember);
+
+orgRouter.get('/', getOrganization);
+orgRouter.patch('/', requireRole('admin'), validate({ body: updateOrganizationSchema }), asyncHandler(updateOrganization));
+orgRouter.post('/switch', asyncHandler(switchOrganization));
+
+router.use('/:orgId', orgRouter);
+
+export default router;
