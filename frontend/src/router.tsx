@@ -13,6 +13,8 @@ import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { OnboardingPage } from './pages/OnboardingPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { OrgSettingsPage } from './pages/OrgSettingsPage';
+import { ProjectsPage } from './pages/ProjectsPage';
+import { ProjectDetailPage } from './pages/ProjectDetailPage';
 import { ProfileSettingsPage } from './pages/ProfileSettingsPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 
@@ -55,6 +57,8 @@ export const router = createBrowserRouter([
             children: [
               { index: true, element: <DashboardPage /> },
               { path: 'settings', element: <OrgSettingsPage /> },
+              { path: 'projects', element: <ProjectsPage /> },
+              { path: 'projects/:projectId', element: <ProjectDetailPage /> },
             ],
           },
         ],

@@ -12,6 +12,7 @@ import { requireOrgMember } from '../middleware/requireOrgMember.js';
 import { requireRole } from '../middleware/requireRole.js';
 import { validate } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
+import projectRoutes from './project.routes.js';
 import { createOrganizationSchema, updateOrganizationSchema } from '../validators/organization.validators.js';
 
 const router = Router();
@@ -32,6 +33,7 @@ orgRouter.get('/', getOrganization);
 orgRouter.patch('/', requireRole('admin'), validate({ body: updateOrganizationSchema }), asyncHandler(updateOrganization));
 orgRouter.post('/switch', asyncHandler(switchOrganization));
 orgRouter.get('/members', asyncHandler(listMembers));
+orgRouter.use('/projects', projectRoutes);
 
 router.use('/:orgId', orgRouter);
 

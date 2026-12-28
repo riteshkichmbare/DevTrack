@@ -160,7 +160,7 @@ From most to least powerful: `owner` > `admin` > `project_manager` > `developer`
 | Invite people and change roles (Week 3) | yes | yes | no | no |
 | Delete the organization (later) | yes | no | no | no |
 
-Project and task permissions for `project_manager` vs `developer` are decided with those features.
+Project permissions are in the Projects section below. Task permissions are decided with tasks (Week 4).
 
 ### Access rules
 
@@ -256,3 +256,154 @@ so it follows the user across browsers and devices. Call it when the user picks 
 
 1. `GET /auth/me`. If `lastOrganizationId` is set, open that organization.
 2. Otherwise `GET /organizations`. If it is empty, show the create-organization page; if not, open the first one and call `/switch`.
+
+## Projects
+
+All project routes live under `/organizations/:orgId/projects` and get the organization access rules above
+(outsiders get `404`). A project from another organization is also `404`, even with a valid id.
+
+### Who can do what
+
+| Action | Owner | Admin | Project manager | Developer |
+|---|---|---|---|---|
+| See every project in the organization | yes | yes | yes | yes |
+| Create a project | yes | yes | yes | no |
+| Edit, archive, restore, manage members | yes | yes | only as the project's **lead** | no |
+| Delete a project (archived only) | yes | yes | no | no |
+
+"Manage" = admin or higher, **or** a project manager who is the project's lead. The project object's
+`canManage` tells the UI whether to show edit controls for the current user.
+
+### Rules
+
+- **Key**: 2–6 characters, `A-Z` and `0-9`, starts with a letter (e.g. `WEB`, `DM2`). Suggested from the name,
+  editable at creation, then **fixed forever** (task ids like `WEB-12` depend on it). Unique per organization;
+  two organizations can both have `WEB`.
+- The creator and the lead are always members. Setting a new lead also adds them as a member.
+  Removing the lead from the members clears the lead.
+- Only members of the organization can be a project's lead or member (otherwise `400`).
+- An **archived** project is read-only: edits and member changes return `409 PROJECT_ARCHIVED`. Restore it first.
+- Deleting is two deliberate steps: archive, then delete. Deleting an active project returns `409 PROJECT_NOT_ARCHIVED`.
+
+### Project object
+
+```json
+{
+  "id": "6670bb...",
+  "organizationId": "6660aa...",
+  "name": "Website",
+  "key": "WEB",
+  "description": "Public landing page",
+  "status": "active",
+  "archivedAt": null,
+  "lead": { "userId": "665f1c...", "name": "Ritesh", "email": "ritesh@example.com", "avatarUrl": null },
+  "members": [
+    { "userId": "665f1c...", "name": "Ritesh", "email": "ritesh@example.com", "avatarUrl": null, "addedAt": "2026-12-28T10:00:00.000Z" }
+  ],
+  "memberCount": 1,
+  "createdBy": "665f1c...",
+  "createdAt": "2026-12-28T10:00:00.000Z",
+  "updatedAt": "2026-12-28T10:00:00.000Z",
+  "canManage": true
+}
+```
+
+`status` is `"active"` or `"archived"`. `lead` is `null` when there is none.
+
+### GET `/organizations/:orgId/projects` (any member)
+
+Query: `status=active|archived` (default `active`), `mine=true` (only projects the user is a member of).
+Active projects are sorted by name A–Z; archived ones newest-archived first.
+
+| Status | Result |
+|---|---|
+| 200 | `{ "projects": Project[] }` |
+| 400 | `VALIDATION_ERROR` |
+
+### GET `/organizations/:orgId/projects/key-suggestion?name=...` (project manager or higher)
+
+A free key for the "New project" form, e.g. `Website` → `WEB`, or `WEB2` if `WEB` is taken.
+
+| Status | Result |
+|---|---|
+| 200 | `{ "key": "WEB" }` |
+
+### POST `/organizations/:orgId/projects` (project manager or higher)
+
+Body: `{ "name": "Website", "key"?: "WEB", "description"?: "...", "leadId"?: "665f1c...", "memberIds"?: ["..."] }`
+
+Name 2–80 characters, description up to 2000. Without `key` a free one is picked automatically.
+Any `organization` field in the body is ignored; the organization always comes from the URL.
+
+| Status | Result |
+|---|---|
+| 201 | `{ "project": Project }` |
+| 400 | `VALIDATION_ERROR`, or a lead/member who is not in the organization |
+| 403 | `FORBIDDEN`: developers |
+| 409 | `CONFLICT`: the chosen key is already used in this organization |
+
+### GET `/organizations/:orgId/projects/:projectId` (any member)
+
+| Status | Result |
+|---|---|
+| 200 | `{ "project": Project }` |
+| 404 | `NOT_FOUND` |
+
+### PATCH `/organizations/:orgId/projects/:projectId` (manager, active only)
+
+Body: any of `{ "name", "description", "leadId" }`. `"leadId": null` removes the lead. Sending `key` is refused.
+
+| Status | Result |
+|---|---|
+| 200 | `{ "project": Project }` |
+| 400 | `VALIDATION_ERROR`: empty body, a `key`, or a lead outside the organization |
+| 403 | `FORBIDDEN` |
+| 404 | `NOT_FOUND` |
+| 409 | `PROJECT_ARCHIVED` |
+
+### POST `/organizations/:orgId/projects/:projectId/archive` and `/restore` (manager)
+
+No body. Doing it twice is harmless.
+
+| Status | Result |
+|---|---|
+| 200 | `{ "project": Project }` |
+| 403 | `FORBIDDEN` |
+| 404 | `NOT_FOUND` |
+
+### DELETE `/organizations/:orgId/projects/:projectId` (owner or admin, archived only)
+
+| Status | Result |
+|---|---|
+| 200 | `null` |
+| 403 | `FORBIDDEN` |
+| 404 | `NOT_FOUND` |
+| 409 | `PROJECT_NOT_ARCHIVED` |
+
+### POST `/organizations/:orgId/projects/:projectId/members` (manager, active only)
+
+Body: `{ "userId": "665f1c..." }`. Adding someone who is already a member is harmless.
+
+| Status | Result |
+|---|---|
+| 200 | `{ "project": Project }` |
+| 400 | `VALIDATION_ERROR`, or the user is not in the organization |
+| 403 | `FORBIDDEN` |
+| 409 | `PROJECT_ARCHIVED` |
+
+### DELETE `/organizations/:orgId/projects/:projectId/members/:userId` (manager, active only)
+
+Also clears the lead if it was this user.
+
+| Status | Result |
+|---|---|
+| 200 | `{ "project": Project }` |
+| 400 | `VALIDATION_ERROR`: malformed `userId` |
+| 403 | `FORBIDDEN` |
+| 409 | `PROJECT_ARCHIVED` |
+
+### Note for removing someone from an organization
+
+When member removal is built, call `removeUserFromOrganizationProjects(orgId, userId, session)` from
+`backend/src/utils/projectMembership.ts` in the same transaction. It removes the person from every project
+in that organization and clears them as lead, so no project points at someone who left.

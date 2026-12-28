@@ -26,7 +26,9 @@ import type {
   UpdateProfileInput,
 } from '../validators/auth.validators.js';
 
-const BCRYPT_COST = 12;
+// 12 is about 250ms per hash: slow on purpose against password guessing. Tests use the
+// minimum (4) so the many test sign-ups stay fast; it never applies outside NODE_ENV=test.
+const BCRYPT_COST = env.NODE_ENV === 'test' ? 4 : 12;
 const RESET_TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour
 
 // Compared against when the email is unknown, so a login takes the same time either way

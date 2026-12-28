@@ -12,6 +12,7 @@ import type request from 'supertest';
 import mongoose from 'mongoose';
 import { createApp } from '../src/app.js';
 import { OrganizationModel } from '../src/models/organization.model.js';
+import { ProjectModel } from '../src/models/project.model.js';
 import { UserModel } from '../src/models/user.model.js';
 import { useTestDatabase } from './helpers/db.js';
 import { createOrg, signUp } from './helpers/users.js';
@@ -19,12 +20,13 @@ import { createOrg, signUp } from './helpers/users.js';
 const app = createApp();
 useTestDatabase('isolation');
 
+let alice: { agent: ReturnType<typeof request.agent>; id: string };
 let bob: { agent: ReturnType<typeof request.agent>; id: string };
 let orgA: { id: string };
 let orgB: { id: string };
 
 beforeEach(async () => {
-  const alice = await signUp(app, 'Alice');
+  alice = await signUp(app, 'Alice');
   bob = await signUp(app, 'Bob');
   orgA = await createOrg(alice.agent, 'Org A');
   orgB = await createOrg(bob.agent, 'Org B');
@@ -80,5 +82,58 @@ describe('members list isolation', () => {
   it('Bob cannot list the members of Org A', async () => {
     const res = await bob.agent.get(`/api/v1/organizations/${orgA.id}/members`);
     expect(res.status).toBe(404);
+  });
+});
+
+describe('projects isolation', () => {
+  async function aliceProject() {
+    const res = await alice.agent.post(`/api/v1/organizations/${orgA.id}/projects`).send({ name: 'Secret Project', key: 'SEC' });
+    return res.body.data.project as { id: string };
+  }
+
+  it('Bob cannot list Org A projects', async () => {
+    const res = await bob.agent.get(`/api/v1/organizations/${orgA.id}/projects`);
+    expect(res.status).toBe(404);
+  });
+
+  it("Bob cannot reach an Org A project through HIS OWN organization's URL", async () => {
+    const project = await aliceProject();
+    const base = `/api/v1/organizations/${orgB.id}/projects/${project.id}`;
+
+    expect((await bob.agent.get(base)).status).toBe(404);
+    expect((await bob.agent.patch(base).send({ name: 'Hacked' })).status).toBe(404);
+    expect((await bob.agent.post(`${base}/archive`)).status).toBe(404);
+    expect((await bob.agent.post(`${base}/members`).send({ userId: bob.id })).status).toBe(404);
+    expect((await bob.agent.delete(base)).status).toBe(404);
+
+    const stored = await ProjectModel.findById(project.id);
+    expect(stored).toMatchObject({ name: 'Secret Project', status: 'active' });
+    expect(stored!.members.some((m) => String(m.user) === bob.id)).toBe(false);
+  });
+
+  it('Alice cannot add Bob (not in Org A) to her project', async () => {
+    const project = await aliceProject();
+    const res = await alice.agent.post(`/api/v1/organizations/${orgA.id}/projects/${project.id}/members`).send({ userId: bob.id });
+    expect(res.status).toBe(400);
+  });
+
+  it('an "organization" field in the body is ignored: the project lands in the URL organization', async () => {
+    const res = await bob.agent.post(`/api/v1/organizations/${orgB.id}/projects`).send({ name: 'Sneaky', organization: orgA.id });
+    expect(res.status).toBe(201);
+    expect(res.body.data.project.organizationId).toBe(orgB.id);
+    expect(await ProjectModel.countDocuments({ organization: orgA.id })).toBe(0);
+  });
+
+  it('two organizations may use the same key', async () => {
+    await aliceProject();
+    const res = await bob.agent.post(`/api/v1/organizations/${orgB.id}/projects`).send({ name: 'Also SEC', key: 'SEC' });
+    expect(res.status).toBe(201);
+  });
+
+  it('Org B never sees Org A projects in its list', async () => {
+    await aliceProject();
+    await bob.agent.post(`/api/v1/organizations/${orgB.id}/projects`).send({ name: 'Bob Project' });
+    const res = await bob.agent.get(`/api/v1/organizations/${orgB.id}/projects`);
+    expect(res.body.data.projects.map((p: { name: string }) => p.name)).toEqual(['Bob Project']);
   });
 });
