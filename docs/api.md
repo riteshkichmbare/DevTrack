@@ -127,3 +127,91 @@ On failure it redirects to `CLIENT_URL/login?error=<code>`:
 | `google_not_configured` | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` are not set on the server |
 
 Users who signed up with Google have no password. They can set one with "Forgot password".
+
+### PATCH `/auth/me` (proposed, Week 2)
+
+Body: `{ "name": "New Name" }` (2–50 characters, trimmed).
+
+| Status | Result |
+|---|---|
+| 200 | `{ "user": User }` |
+| 400 | `VALIDATION_ERROR` |
+| 401 | `UNAUTHORIZED` |
+
+## Organizations (proposed, Week 2)
+
+> Status: **proposed** by the frontend. Person A implements these; the frontend uses mock data (MSW) until they exist. Change this section if the backend differs.
+
+All organization endpoints require login. A user who is not a member of an organization gets **404** (not 403), so the API never reveals that it exists.
+
+### Organization object
+
+```json
+{
+  "id": "6670ab...",
+  "name": "Acme Engineering",
+  "slug": "acme-engineering",
+  "role": "owner",
+  "createdAt": "2026-12-28T10:00:00.000Z",
+  "updatedAt": "2026-12-28T10:00:00.000Z"
+}
+```
+
+`role` is the **current user's** role in that organization: `owner`, `admin`, `project_manager` or `developer`.
+
+### Member object
+
+```json
+{
+  "userId": "665f1c...",
+  "name": "Shreya",
+  "email": "shreya@example.com",
+  "avatarUrl": null,
+  "role": "admin",
+  "joinedAt": "2026-12-28T10:00:00.000Z"
+}
+```
+
+### POST `/organizations`
+
+Body: `{ "name": "Acme Engineering" }` (2–60 characters, trimmed). The server creates a unique `slug` and makes the creator the **owner**.
+
+| Status | Result |
+|---|---|
+| 201 | `{ "organization": Organization }` (role `owner`) |
+| 400 | `VALIDATION_ERROR` |
+
+### GET `/organizations`
+
+The current user's organizations, oldest first.
+
+| Status | Result |
+|---|---|
+| 200 | `{ "organizations": Organization[] }` |
+
+### GET `/organizations/:orgId`
+
+| Status | Result |
+|---|---|
+| 200 | `{ "organization": Organization }` |
+| 404 | `NOT_FOUND`: no such organization, or the user is not a member |
+
+### PATCH `/organizations/:orgId`
+
+Owner and Admin only. Body: `{ "name": "New name" }`.
+
+| Status | Result |
+|---|---|
+| 200 | `{ "organization": Organization }` |
+| 400 | `VALIDATION_ERROR` |
+| 403 | `FORBIDDEN`: member without permission |
+| 404 | `NOT_FOUND` |
+
+### GET `/organizations/:orgId/members`
+
+Any member.
+
+| Status | Result |
+|---|---|
+| 200 | `{ "members": Member[] }` |
+| 404 | `NOT_FOUND` |

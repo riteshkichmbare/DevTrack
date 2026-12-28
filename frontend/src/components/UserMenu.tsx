@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { LogOut, Settings } from 'lucide-react';
 import { toast } from 'sonner';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -49,9 +49,11 @@ export function UserMenu() {
           <span className="truncate text-xs font-normal text-muted-foreground">{user.email}</span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <DropdownMenuItem disabled>
-          <Settings />
-          Settings (coming soon)
+        <DropdownMenuItem asChild>
+          <Link to="/app/settings/profile">
+            <Settings />
+            Profile settings
+          </Link>
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={handleLogout} disabled={logoutMutation.isPending}>
           <LogOut />

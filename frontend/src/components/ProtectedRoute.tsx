@@ -1,5 +1,6 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
+import { isLoggedOutOnPurpose } from '@/lib/authRedirect';
 import { FullPageLoader } from './FullPageLoader';
 
 /** Only logged-in users can see child routes. Others go to /login. */
@@ -8,6 +9,10 @@ export function ProtectedRoute() {
   const location = useLocation();
 
   if (isLoading) return <FullPageLoader />;
-  if (!isLoggedIn) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  if (!isLoggedIn) {
+    // Remember the page only when the visitor was sent here, not after clicking "Log out".
+    const state = isLoggedOutOnPurpose() ? undefined : { from: location.pathname };
+    return <Navigate to="/login" replace state={state} />;
+  }
   return <Outlet />;
 }
