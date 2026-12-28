@@ -22,7 +22,13 @@ export function createApp() {
   app.use(cookieParser());
   app.use(
     '/api',
-    rateLimit({ windowMs: 15 * 60 * 1000, limit: 300, standardHeaders: 'draft-8', legacyHeaders: false }),
+    rateLimit({
+      windowMs: 15 * 60 * 1000,
+      limit: 300,
+      standardHeaders: 'draft-8',
+      legacyHeaders: false,
+      skip: () => env.NODE_ENV === 'test', // a test file makes hundreds of requests from one "IP"
+    }),
   );
 
   app.use('/api/v1', apiRouter);

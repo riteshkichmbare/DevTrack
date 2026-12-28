@@ -15,6 +15,7 @@ import { requireRole } from '../middleware/requireRole.js';
 import { validate } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import projectRoutes from './project.routes.js';
+import { orgTaskRouter } from './task.routes.js';
 import { createOrganizationSchema, updateOrganizationSchema } from '../validators/organization.validators.js';
 import { updateMemberRoleSchema } from '../validators/invitation.validators.js';
 
@@ -46,6 +47,7 @@ orgRouter.patch(
 orgRouter.delete('/members/:userId', asyncHandler(removeMember));
 orgRouter.use('/invitations', orgInvitationRouter);
 orgRouter.use('/projects', projectRoutes);
+orgRouter.use('/tasks', orgTaskRouter);
 
 router.use('/:orgId', orgRouter);
 

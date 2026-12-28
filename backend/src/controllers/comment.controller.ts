@@ -1,0 +1,111 @@
+import type { Request, Response } from 'express';
+import { CommentModel, type CommentDocument } from '../models/comment.model.js';
+import { TaskModel } from '../models/task.model.js';
+import { ApiError } from '../utils/ApiError.js';
+import { sendSuccess } from '../utils/apiResponse.js';
+import { canManageProject } from '../utils/projectPermissions.js';
+import { PUBLIC_USER_FIELDS, toPersonOrNull } from '../utils/publicUser.js';
+import type { ListCommentsQuery } from '../validators/task.validators.js';
+
+function authorId(comment: CommentDocument): string {
+  const author = comment.author as unknown;
+  return author && typeof author === 'object' && '_id' in author ? String(author._id) : String(author);
+}
+
+function isAuthor(comment: CommentDocument, req: Request) {
+  return authorId(comment) === String(req.user!._id);
+}
+
+function canDelete(comment: CommentDocument, req: Request) {
+  return isAuthor(comment, req) || canManageProject(req.membership!.role, req.user!._id, req.project!);
+}
+
+function toResponse(comment: CommentDocument, req: Request) {
+  return {
+    id: String(comment._id),
+    taskId: String(comment.task),
+    body: comment.body,
+    author: toPersonOrNull(comment.author),
+    editedAt: comment.editedAt ?? null,
+    createdAt: comment.createdAt,
+    updatedAt: comment.updatedAt,
+    canEdit: isAuthor(comment, req),
+    canDelete: canDelete(comment, req),
+  };
+}
+
+/** The comment :commentId, only on this task. */
+async function findComment(req: Request, res: Response): Promise<CommentDocument> {
+  const { commentId } = res.locals.validated.params as { commentId: string };
+  const comment = await CommentModel.findOne({ _id: commentId, task: req.task!._id, organization: req.organization!._id });
+  if (!comment) throw ApiError.notFound('Comment not found');
+  return comment;
+}
+
+/** GET .../tasks/:taskNumber/comments?limit=50&cursor=... (any member), oldest first. */
+export async function listComments(req: Request, res: Response) {
+  const { limit, cursor } = res.locals.validated.query as ListCommentsQuery;
+
+  const filter: Record<string, unknown> = { task: req.task!._id, organization: req.organization!._id };
+  if (cursor) filter._id = { $gt: cursor };
+
+  // One extra tells whether there is another page.
+  const page = await CommentModel.find(filter)
+    .sort({ _id: 1 })
+    .limit(limit + 1)
+    .populate({ path: 'author', select: PUBLIC_USER_FIELDS });
+  const comments = page.slice(0, limit);
+
+  sendSuccess(res, {
+    comments: comments.map((c) => toResponse(c, req)),
+    nextCursor: page.length > limit ? String(comments[comments.length - 1]!._id) : null,
+  });
+}
+
+/** POST .../tasks/:taskNumber/comments (project members and managers). */
+export async function createComment(req: Request, res: Response) {
+  const { body } = res.locals.validated.body as { body: string };
+  const task = req.task!;
+
+  const comment = await CommentModel.create({
+    organization: task.organization,
+    project: task.project,
+    task: task._id,
+    author: req.user!._id,
+    body,
+  });
+  await TaskModel.updateOne({ _id: task._id }, { $inc: { commentCount: 1 } });
+
+  await comment.populate({ path: 'author', select: PUBLIC_USER_FIELDS });
+  sendSuccess(res, { comment: toResponse(comment, req) }, 201);
+}
+
+/** PATCH .../comments/:commentId (its author only). */
+export async function updateComment(req: Request, res: Response) {
+  const { body } = res.locals.validated.body as { body: string };
+  const comment = await findComment(req, res);
+  if (!isAuthor(comment, req)) throw ApiError.forbidden('Only the author can edit a comment');
+
+  if (comment.body !== body) {
+    comment.body = body;
+    comment.editedAt = new Date();
+    await comment.save();
+  }
+  await comment.populate({ path: 'author', select: PUBLIC_USER_FIELDS });
+  sendSuccess(res, { comment: toResponse(comment, req) });
+}
+
+/** DELETE .../comments/:commentId (its author, owners, admins, the project lead). */
+export async function deleteComment(req: Request, res: Response) {
+  const comment = await findComment(req, res);
+  if (!canDelete(comment, req)) {
+    throw ApiError.forbidden('Only the author, owners, admins and the project lead can delete a comment');
+  }
+
+  const { deletedCount } = await CommentModel.deleteOne({ _id: comment._id });
+  // Only count what was really deleted (two deletes at the same moment must not go below zero).
+  if (deletedCount) {
+    await TaskModel.updateOne({ _id: comment.task, commentCount: { $gt: 0 } }, { $inc: { commentCount: -1 } });
+  }
+  sendSuccess(res, null);
+}

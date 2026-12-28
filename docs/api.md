@@ -427,11 +427,13 @@ All project routes live under `/organizations/:orgId/projects` and get the organ
   "createdBy": "665f1c...",
   "createdAt": "2026-12-28T10:00:00.000Z",
   "updatedAt": "2026-12-28T10:00:00.000Z",
-  "canManage": true
+  "canManage": true,
+  "canEditTasks": true
 }
 ```
 
 `status` is `"active"` or `"archived"`. `lead` is `null` when there is none.
+`canEditTasks`: the current user may create, edit and move tasks and comment (project members and managers).
 
 ### GET `/organizations/:orgId/projects` (any member)
 
@@ -528,5 +530,193 @@ Also clears the lead if it was this user.
 ### Removing someone from the organization
 
 When a member is removed or leaves (`DELETE /organizations/:orgId/members/:userId`), they are also taken off
-every project in that organization and cleared as lead (`removeUserFromOrganizationProjects` in
-`backend/src/utils/projectMembership.ts`), so no project points at someone who left.
+every project in that organization, cleared as lead and unassigned from its tasks
+(`removeUserFromOrganizationProjects` in `backend/src/utils/projectMembership.ts`), so nothing points at
+someone who left. Removing someone from one project unassigns their tasks in that project.
+
+## Tasks
+
+Tasks live under `/organizations/:orgId/projects/:projectId/tasks` and get the project rules above
+(another organization's project or task is `404`). Tasks are addressed by **number**: `/tasks/42` is `DT-42`.
+
+### Who can do what
+
+| Action | Who |
+|---|---|
+| See tasks, labels and comments | Every organization member |
+| Create, edit, move, assign tasks; comment | Project members, plus owners, admins and the project lead (`project.canEditTasks`) |
+| Delete a task | Its creator, owners, admins, the project lead (`task.canDelete`) |
+| Create, edit, delete labels | Owners, admins, the project lead (`project.canManage`) |
+| Edit a comment | Its author only (`comment.canEdit`) |
+| Delete a comment | Its author, owners, admins, the project lead (`comment.canDelete`) |
+
+Archived projects are read-only: every write returns `409 PROJECT_ARCHIVED`.
+
+### Rules
+
+- **Keys**: the project key plus a number, `DT-1`, `DT-2`... Numbers are given out atomically (no duplicates even
+  when tasks are created at the same moment) and are **never reused**: after deleting `DT-5` the next task is still `DT-6`+.
+- **Statuses** (the Kanban columns, in order): `todo`, `in_progress`, `in_review`, `done`.
+- **Priorities**: `none`, `low`, `medium`, `high`, `urgent`.
+- **Assignee**: one person or `null`, and must be a member of the project (otherwise `400`).
+  People who leave the project or organization are unassigned automatically.
+- **Labels**: must belong to the same project (otherwise `400`); at most 20 per task.
+- **Due date**: a calendar day, `"YYYY-MM-DD"`, or `null`.
+- `completedAt` is set when a task enters `done` and cleared when it leaves; `statusChangedAt` records every status change.
+- Deleting a task deletes its comments.
+
+### Task object
+
+```json
+{
+  "id": "6680cc...",
+  "key": "DT-42",
+  "number": 42,
+  "projectId": "6670bb...",
+  "organizationId": "6660aa...",
+  "title": "Fix login cookie",
+  "description": "",
+  "status": "in_progress",
+  "priority": "high",
+  "assignee": { "userId": "665f1c...", "name": "Ritesh", "email": "ritesh@example.com", "avatarUrl": null },
+  "labels": [{ "id": "6690dd...", "name": "Bug", "color": "#ef4444" }],
+  "dueDate": "2027-01-31",
+  "position": 2500,
+  "completedAt": null,
+  "statusChangedAt": "2026-12-28T10:00:00.000Z",
+  "commentCount": 3,
+  "createdBy": { "userId": "665f1c...", "name": "Shreya", "email": "shreya@example.com", "avatarUrl": null },
+  "createdAt": "2026-12-28T10:00:00.000Z",
+  "updatedAt": "2026-12-28T10:00:00.000Z",
+  "canDelete": true
+}
+```
+
+`assignee` and `createdBy` are `null` when empty (or the account was deleted). `position` orders tasks inside
+their column (smaller first); the client never sets it directly, it uses `/move`.
+
+### GET `.../projects/:projectId/tasks` (any member)
+
+The whole board, sorted by `position`: group by `status` for the columns. At most 1000 tasks.
+
+Query (all optional): `status`, `priority`, `assignee` (`me`, `none` or a user id), `label` (label id),
+`q` (searches the title; `42` or `DT-42` also finds that task).
+
+| Status | Result |
+|---|---|
+| 200 | `{ "tasks": Task[] }` |
+| 400 | `VALIDATION_ERROR` |
+
+### POST `.../projects/:projectId/tasks` (project members and managers)
+
+Body: `{ "title": "Fix login", "description"?, "status"?: "todo", "priority"?: "none", "assigneeId"?, "labelIds"?: [], "dueDate"?: "2027-01-31" }`
+
+Title 1–200 characters, description up to 10,000. The task goes to the bottom of its column.
+
+| Status | Result |
+|---|---|
+| 201 | `{ "task": Task }` |
+| 400 | `VALIDATION_ERROR`, an assignee outside the project, or a label from another project |
+| 403 | `FORBIDDEN`: not on the project |
+| 409 | `PROJECT_ARCHIVED` |
+
+### GET `.../projects/:projectId/tasks/:taskNumber` (any member)
+
+| Status | Result |
+|---|---|
+| 200 | `{ "task": Task }` |
+| 404 | `NOT_FOUND` |
+
+### PATCH `.../projects/:projectId/tasks/:taskNumber` (project members and managers)
+
+Body: any of `title`, `description`, `status`, `priority`, `assigneeId` (`null` unassigns), `labelIds`
+(replaces all labels), `dueDate` (`null` clears). Changing `status` here puts the task at the bottom of the new column.
+
+| Status | Result |
+|---|---|
+| 200 | `{ "task": Task }` |
+| 400 | `VALIDATION_ERROR` (including an empty body), bad assignee or label |
+| 403 | `FORBIDDEN` |
+| 404 | `NOT_FOUND` |
+| 409 | `PROJECT_ARCHIVED` |
+
+### POST `.../projects/:projectId/tasks/:taskNumber/move` (project members and managers)
+
+Kanban drag and drop. Body: `{ "status": "in_review", "beforeId"?: "...", "afterId"?: "..." }`
+
+- `beforeId`: the task that will be **just above** it. `afterId`: the task **just below** it. Both must be in the target column.
+- Send either one (or both). Neither: the bottom of the column (also how to drop into an empty column).
+- The server computes the new `position`; usually only the moved task changes.
+
+| Status | Result |
+|---|---|
+| 200 | `{ "task": Task }` |
+| 400 | `VALIDATION_ERROR`, a neighbour not in that column, the task itself, or `beforeId` below `afterId` |
+| 403 | `FORBIDDEN` |
+| 409 | `PROJECT_ARCHIVED` |
+
+After a move, refetch the board (or update the cache with the returned task).
+
+### DELETE `.../projects/:projectId/tasks/:taskNumber` (creator or manager)
+
+| Status | Result |
+|---|---|
+| 200 | `null` |
+| 403 | `FORBIDDEN` |
+| 404 | `NOT_FOUND` |
+| 409 | `PROJECT_ARCHIVED` |
+
+### GET `/organizations/:orgId/tasks/by-key/:taskKey` (any member)
+
+Finds `DT-42` (case ignored) anywhere in the organization: for links, search, and GitHub commit messages later.
+
+| Status | Result |
+|---|---|
+| 200 | `{ "task": Task, "project": { "id", "key", "name", "status" } }` |
+| 404 | `NOT_FOUND` |
+
+## Labels
+
+Per project, like GitHub repository labels. Names are unique inside a project, ignoring case (`Bug` = `bug`).
+
+```json
+{ "id": "6690dd...", "projectId": "6670bb...", "name": "Bug", "color": "#ef4444" }
+```
+
+| Endpoint | Who | Body | Result |
+|---|---|---|---|
+| GET `.../projects/:projectId/labels` | any member | | `200 { "labels": Label[] }`, A–Z |
+| POST `.../projects/:projectId/labels` | managers | `{ "name": "Bug", "color": "#ef4444" }` | `201 { "label": Label }` |
+| PATCH `.../projects/:projectId/labels/:labelId` | managers | `{ "name"?, "color"? }` | `200 { "label": Label }` |
+| DELETE `.../projects/:projectId/labels/:labelId` | managers | | `200 null`, and removed from every task |
+
+Name 1–30 characters; color `#rrggbb` (stored lowercase). Errors: `400 VALIDATION_ERROR`, `403 FORBIDDEN`,
+`404 NOT_FOUND`, `409 CONFLICT` (name taken), `409 PROJECT_ARCHIVED`.
+
+## Comments
+
+Under `.../projects/:projectId/tasks/:taskNumber/comments`.
+
+```json
+{
+  "id": "66a0ee...",
+  "taskId": "6680cc...",
+  "body": "Fixed in the latest commit",
+  "author": { "userId": "665f1c...", "name": "Shreya", "email": "shreya@example.com", "avatarUrl": null },
+  "editedAt": null,
+  "createdAt": "2026-12-28T10:00:00.000Z",
+  "updatedAt": "2026-12-28T10:00:00.000Z",
+  "canEdit": true,
+  "canDelete": true
+}
+```
+
+| Endpoint | Who | Result |
+|---|---|---|
+| GET `.../comments?limit=50&cursor=...` | any member | `200 { "comments": Comment[], "nextCursor": string \| null }`, oldest first |
+| POST `.../comments` `{ "body": "..." }` | project members and managers | `201 { "comment": Comment }` |
+| PATCH `.../comments/:commentId` `{ "body": "..." }` | the author | `200 { "comment": Comment }`, sets `editedAt` |
+| DELETE `.../comments/:commentId` | the author or a manager | `200 null` |
+
+Body 1–5000 characters. `limit` is 1–100 (default 50); pass `nextCursor` as `cursor` for the next page.
+The task's `commentCount` is kept up to date. Errors: `400`, `403`, `404`, `409 PROJECT_ARCHIVED`.

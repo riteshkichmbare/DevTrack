@@ -4,7 +4,10 @@ import { MembershipModel } from '../models/membership.model.js';
 import { ProjectModel, type ProjectDocument } from '../models/project.model.js';
 import { ApiError } from '../utils/ApiError.js';
 import { sendSuccess } from '../utils/apiResponse.js';
-import { canManageProject } from '../utils/projectPermissions.js';
+import { canEditTasks, canManageProject } from '../utils/projectPermissions.js';
+import { PUBLIC_USER_FIELDS, toPerson, type PublicUser } from '../utils/publicUser.js';
+import { deleteProjectContent, unassignUserFromProjectTasks } from '../utils/taskCleanup.js';
+import { runInTransaction } from '../utils/transaction.js';
 import { keyWithNumber, suggestKey } from '../utils/projectKey.js';
 import type {
   AddProjectMemberInput,
@@ -15,14 +18,6 @@ import type {
 } from '../validators/project.validators.js';
 
 // --- Helpers -------------------------------------------------------------------------------
-
-type PublicUser = { _id: Types.ObjectId; name: string; email: string; avatarUrl?: string | null };
-
-const PUBLIC_USER_FIELDS = 'name email avatarUrl';
-
-function toPerson(user: PublicUser) {
-  return { userId: String(user._id), name: user.name, email: user.email, avatarUrl: user.avatarUrl ?? null };
-}
 
 /** Loads the lead and members' public profiles (never passwords or tokens). */
 async function populatePeople(project: ProjectDocument) {
@@ -59,6 +54,11 @@ function toResponse(project: ProjectDocument, req: Request) {
     createdAt: project.createdAt,
     updatedAt: project.updatedAt,
     canManage: canManageProject(req.membership!.role, req.user!._id, { lead: leadId }),
+    // Create, edit and move tasks, and comment: project members and managers.
+    canEditTasks: canEditTasks(req.membership!.role, req.user!._id, {
+      lead: leadId,
+      members: members.map((m) => ({ user: m.userId })),
+    }),
   };
 }
 
@@ -212,8 +212,11 @@ export async function deleteProject(req: Request, res: Response) {
   if (project.status !== 'archived') {
     throw new ApiError(409, 'Archive the project before deleting it', 'PROJECT_NOT_ARCHIVED');
   }
-  // Week 4: also delete the project's tasks here (in the same transaction).
-  await ProjectModel.deleteOne({ _id: project._id, organization: project.organization });
+  // Tasks, comments and labels go with it: all or nothing.
+  await runInTransaction(async (session) => {
+    await deleteProjectContent(project._id, session);
+    await ProjectModel.deleteOne({ _id: project._id, organization: project.organization }, { session });
+  });
   sendSuccess(res, null);
 }
 
@@ -241,6 +244,7 @@ export async function removeProjectMember(req: Request, res: Response) {
 
   await ProjectModel.updateOne({ _id: project._id }, { $pull: { members: { user: userId } } });
   await ProjectModel.updateOne({ _id: project._id, lead: userId }, { $set: { lead: null } });
+  await unassignUserFromProjectTasks(project._id, userId);
 
   const updated = await ProjectModel.findById(project._id);
   sendSuccess(res, { project: toResponse(await populatePeople(updated!), req) });

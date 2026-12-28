@@ -27,6 +27,8 @@ export type Project = {
   updatedAt: string;
   /** Whether the current user may edit, archive and manage members (the server still checks). */
   canManage: boolean;
+  /** Whether the current user may create, edit and move tasks and comment (project members and managers). */
+  canEditTasks: boolean;
 };
 
 export type CreateProjectInput = {
