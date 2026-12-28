@@ -28,8 +28,8 @@ Never includes the password or its hash.
   "id": "665f1c...",
   "name": "Ritesh Kumar",
   "email": "ritesh@example.com",
-  "avatarUrl": null,
-  "createdAt": "2026-12-23T10:00:00.000Z"
+  "createdAt": "2026-12-23T10:00:00.000Z",
+  "updatedAt": "2026-12-23T10:00:00.000Z"
 }
 ```
 
@@ -72,7 +72,7 @@ Body:
 | 200 | `{ "user": User }` and sets the cookie |
 | 400 | `VALIDATION_ERROR` |
 | 401 | `INVALID_CREDENTIALS`, "Invalid email or password" (never say which one is wrong) |
-| 429 | Too many attempts (rate limited) |
+| 429 | `TOO_MANY_REQUESTS`: more than 10 attempts in 15 minutes |
 
 ### POST `/auth/logout`
 
