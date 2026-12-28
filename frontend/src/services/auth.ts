@@ -46,3 +46,8 @@ export async function resetPassword(token: string, password: string): Promise<st
 
 /** A full-page navigation (not fetch): the server redirects to Google and back to /app. */
 export const GOOGLE_SIGN_IN_URL = `${BASE_URL}/auth/google`;
+
+export async function updateProfile(input: { name: string }): Promise<User> {
+  const data = await api<UserResponse>('/auth/me', { method: 'PATCH', body: JSON.stringify(input) });
+  return data.user;
+}

@@ -16,11 +16,12 @@ import { useLogin } from '@/hooks/useAuth';
 import { loginSchema, type LoginFormValues } from '@/lib/validation';
 import { getErrorMessage } from '@/lib/errors';
 import { applyServerFieldErrors } from '@/lib/serverErrors';
+import { getPostLoginPath } from '@/lib/authRedirect';
 
 export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const from = (location.state as { from?: string } | null)?.from ?? '/app';
+  const from = getPostLoginPath(location.state);
   const [searchParams] = useSearchParams();
   const loginMutation = useLogin();
   // The server's Google callback redirects here with ?error=... when Google sign-in fails.

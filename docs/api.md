@@ -168,7 +168,8 @@ Stored on the membership, so a user can be the owner of one organization and a m
 }
 ```
 
-- `role` is the **current user's** role in this organization.
+- `role` is the **current user's** role in this organization: `owner`, `admin` or `member`.
+  > **Open question:** the frontend proposes `owner`, `admin`, `project_manager`, `developer`. Agree on one set before Week 3 invitations; until then only `owner` occurs.
 - `slug` is for frontend URLs (`/app/college-project`). It is unique, set once from the name and never changes, even on rename. A taken name gets a suffix (`college-project-x7k2`).
 
 ### POST `/organizations`
@@ -220,3 +221,37 @@ Call it when the user picks an organization in the switcher.
 
 1. `GET /auth/me`. If `lastOrganizationId` is set, open that organization.
 2. Otherwise `GET /organizations`. If it is empty, show the create-organization page; if not, open the first one and call `/switch`.
+
+## Proposed by the frontend, not built yet
+
+The frontend (Week 2, Person B) already calls these; the backend does not have them yet.
+
+### PATCH `/auth/me`
+
+Body: `{ "name": "New Name" }` (2–50 characters, trimmed). Used by the profile settings page.
+
+| Status | Result |
+|---|---|
+| 200 | `{ "user": User }` |
+| 400 | `VALIDATION_ERROR` |
+| 401 | `UNAUTHORIZED` |
+
+### GET `/organizations/:orgId/members` (any member)
+
+| Status | Result |
+|---|---|
+| 200 | `{ "members": Member[] }` |
+| 404 | `NOT_FOUND` |
+
+Member object:
+
+```json
+{
+  "userId": "665f1c...",
+  "name": "Shreya",
+  "email": "shreya@example.com",
+  "avatarUrl": null,
+  "role": "admin",
+  "joinedAt": "2026-12-28T10:00:00.000Z"
+}
+```

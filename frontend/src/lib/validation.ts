@@ -47,3 +47,18 @@ export type LoginFormValues = z.infer<typeof loginSchema>;
 export type RegisterFormValues = z.infer<typeof registerSchema>;
 export type ForgotPasswordFormValues = z.infer<typeof forgotPasswordSchema>;
 export type ResetPasswordFormValues = z.infer<typeof resetPasswordSchema>;
+
+export const organizationSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, 'Organization name must be at least 2 characters')
+    .max(60, 'Organization name must be at most 60 characters'),
+});
+
+export const profileSchema = z.object({
+  name: z.string().trim().min(2, 'Name must be at least 2 characters').max(50, 'Name is too long'),
+});
+
+export type OrganizationFormValues = z.infer<typeof organizationSchema>;
+export type ProfileFormValues = z.infer<typeof profileSchema>;

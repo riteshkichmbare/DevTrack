@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as authService from '@/services/auth';
+import { clearLastOrgId } from '@/lib/lastOrg';
+import { clearLoggedOutOnPurpose, markLoggedOutOnPurpose } from '@/lib/authRedirect';
 
 export const AUTH_QUERY_KEY = ['auth', 'me'] as const;
 
@@ -25,7 +27,10 @@ export function useLogin() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: authService.login,
-    onSuccess: (user) => queryClient.setQueryData(AUTH_QUERY_KEY, user),
+    onSuccess: (user) => {
+      clearLoggedOutOnPurpose();
+      queryClient.setQueryData(AUTH_QUERY_KEY, user);
+    },
   });
 }
 
@@ -33,7 +38,10 @@ export function useRegister() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: authService.register,
-    onSuccess: (user) => queryClient.setQueryData(AUTH_QUERY_KEY, user),
+    onSuccess: (user) => {
+      clearLoggedOutOnPurpose();
+      queryClient.setQueryData(AUTH_QUERY_KEY, user);
+    },
   });
 }
 
@@ -42,8 +50,18 @@ export function useLogout() {
   return useMutation({
     mutationFn: authService.logout,
     onSettled: () => {
+      markLoggedOutOnPurpose();
       queryClient.setQueryData(AUTH_QUERY_KEY, null);
       queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'auth' });
+      clearLastOrgId();
     },
+  });
+}
+
+export function useUpdateProfile() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: authService.updateProfile,
+    onSuccess: (user) => queryClient.setQueryData(AUTH_QUERY_KEY, user),
   });
 }
