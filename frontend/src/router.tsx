@@ -14,6 +14,8 @@ import { OnboardingPage } from './pages/OnboardingPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { OrgSettingsPage } from './pages/OrgSettingsPage';
 import { ProfileSettingsPage } from './pages/ProfileSettingsPage';
+import { MembersPage } from './pages/MembersPage';
+import { AcceptInvitePage } from './pages/AcceptInvitePage';
 import { NotFoundPage } from './pages/NotFoundPage';
 
 export const router = createBrowserRouter([
@@ -25,6 +27,8 @@ export const router = createBrowserRouter([
       // (a reset link from an email; "Change password" from the profile page).
       { path: '/reset-password', element: <ResetPasswordPage /> },
       { path: '/forgot-password', element: <ForgotPasswordPage /> },
+      // The emailed invitation link. Logged-out visitors log in or register, then come back here.
+      { path: '/invite/:token', element: <AcceptInvitePage /> },
       {
         // Logged-in users are redirected to /app
         element: <GuestRoute />,
@@ -54,6 +58,7 @@ export const router = createBrowserRouter([
             element: <OrgRoute />,
             children: [
               { index: true, element: <DashboardPage /> },
+              { path: 'members', element: <MembersPage /> },
               { path: 'settings', element: <OrgSettingsPage /> },
             ],
           },

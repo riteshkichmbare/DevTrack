@@ -28,3 +28,9 @@ export function getPostLoginPath(state: unknown): string {
   // Only same-app paths, never an outside URL.
   return typeof from === 'string' && from.startsWith('/') && !from.startsWith('//') ? from : '/app';
 }
+
+/** An invitation link passes the invited email along (`state.email`), so Login and Register can fill it in. */
+export function emailFromState(state: unknown): string {
+  const email = (state as { email?: unknown } | null)?.email;
+  return typeof email === 'string' ? email : '';
+}

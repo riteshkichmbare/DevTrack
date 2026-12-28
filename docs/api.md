@@ -157,7 +157,9 @@ From most to least powerful: `owner` > `admin` > `project_manager` > `developer`
 |---|:-:|:-:|:-:|:-:|
 | View the organization, its members and its data | yes | yes | yes | yes |
 | Rename the organization | yes | yes | no (`403`) | no (`403`) |
-| Invite people and change roles (Week 3) | yes | yes | no | no |
+| Invite people, change roles, remove members | yes | yes (not owners) | no (`403`) | no (`403`) |
+| Make someone an owner, change or remove an owner | yes | no (`403`) | no | no |
+| Leave the organization | yes (if not the last owner) | yes | yes | yes |
 | Delete the organization (later) | yes | no | no | no |
 
 Project and task permissions for `project_manager` vs `developer` are decided with those features.
@@ -242,6 +244,34 @@ Everyone in the organization, oldest member first. Only public profile fields.
 | 200 | `{ "members": Member[] }` |
 | 404 | `NOT_FOUND` |
 
+### PATCH `/organizations/:orgId/members/:userId` (owner or admin)
+
+Body: `{ "role": "owner" | "admin" | "project_manager" | "developer" }`
+
+- Only an **owner** can make someone an owner, or change an owner's role.
+- The organization always keeps **at least one owner**: the last owner cannot be demoted, not even by themself.
+
+| Status | Result |
+|---|---|
+| 200 | `{ "member": Member }` |
+| 400 | `VALIDATION_ERROR` |
+| 403 | `FORBIDDEN`: role too low, or an admin touching owners |
+| 404 | `NOT_FOUND`: no such member in this organization |
+| 409 | `LAST_OWNER` |
+
+### DELETE `/organizations/:orgId/members/:userId`
+
+Removes a member (owner or admin), or **leaves** the organization when `:userId` is the current user (any role).
+Admins cannot remove owners. The last owner can neither be removed nor leave (`409 LAST_OWNER`).
+If the removed user's `lastOrganizationId` was this organization, it is cleared.
+
+| Status | Result |
+|---|---|
+| 200 | `{ "userId": "665f1c..." }` |
+| 403 | `FORBIDDEN` |
+| 404 | `NOT_FOUND` |
+| 409 | `LAST_OWNER` |
+
 ### POST `/organizations/:orgId/switch` (any member)
 
 Remembers this organization as the one to open after login (`lastOrganizationId` in `/auth/me`),
@@ -256,3 +286,96 @@ so it follows the user across browsers and devices. Call it when the user picks 
 
 1. `GET /auth/me`. If `lastOrganizationId` is set, open that organization.
 2. Otherwise `GET /organizations`. If it is empty, show the create-organization page; if not, open the first one and call `/switch`.
+
+## Invitations
+
+Owners and admins invite people by email. The email holds a link `CLIENT_URL/invite/:token`; only a
+SHA-256 hash of the token is stored. Links expire after **7 days**. Without `SMTP_HOST`, the email
+(with the link) is printed in the backend console.
+
+### Invitation object (owners and admins)
+
+```json
+{
+  "id": "6670bb...",
+  "email": "new.person@example.com",
+  "role": "developer",
+  "status": "pending",
+  "invitedBy": { "id": "665f1c...", "name": "Shreya" },
+  "expiresAt": "2027-01-04T10:00:00.000Z",
+  "createdAt": "2026-12-28T10:00:00.000Z"
+}
+```
+
+`role` is `admin`, `project_manager` or `developer` (owners are made by changing a member's role).
+
+### POST `/organizations/:orgId/invitations` (owner or admin)
+
+Body: `{ "email": "new.person@example.com", "role": "developer" }`. Sending again to the same
+email replaces the earlier pending invitation (its link stops working). Limited to 30 per hour per user.
+
+| Status | Result |
+|---|---|
+| 201 | `{ "invitation": Invitation }` |
+| 400 | `VALIDATION_ERROR` |
+| 403 | `FORBIDDEN` |
+| 409 | `ALREADY_MEMBER` |
+| 429 | `TOO_MANY_REQUESTS` |
+
+### GET `/organizations/:orgId/invitations` (owner or admin)
+
+| Status | Result |
+|---|---|
+| 200 | `{ "invitations": Invitation[] }`: pending only, newest first (may include expired ones: check `expiresAt`) |
+
+### DELETE `/organizations/:orgId/invitations/:invitationId` (owner or admin)
+
+Revokes a pending invitation; its link stops working.
+
+| Status | Result |
+|---|---|
+| 200 | `{ "invitation": { "id": "...", "status": "revoked" } }` |
+| 404 | `NOT_FOUND`: unknown, not in this organization, or no longer pending |
+
+### GET `/invitations/:token` (no login needed)
+
+What the invitation page shows.
+
+```json
+{
+  "invitation": {
+    "email": "new.person@example.com",
+    "role": "developer",
+    "expiresAt": "2027-01-04T10:00:00.000Z",
+    "organization": { "id": "6660aa...", "name": "College Project" },
+    "invitedBy": { "name": "Shreya" }
+  }
+}
+```
+
+| Status | Code | Meaning |
+|---|---|---|
+| 404 | `INVITATION_NOT_FOUND` | The link is wrong |
+| 410 | `INVITATION_EXPIRED` | Older than 7 days |
+| 410 | `INVITATION_REVOKED` | Cancelled, or replaced by a newer invitation |
+| 410 | `INVITATION_USED` | Already accepted or declined |
+
+### POST `/invitations/:token/accept` (logged in)
+
+The logged-in user's email must be the invited email. Joins with the invited role (an existing member
+keeps their role), and the organization becomes their `lastOrganizationId`.
+
+| Status | Result |
+|---|---|
+| 200 | `{ "organization": Organization }` |
+| 401 | `UNAUTHORIZED` |
+| 403 | `EMAIL_MISMATCH` |
+| 404 / 410 | As for `GET /invitations/:token` |
+
+### POST `/invitations/:token/decline` (logged in)
+
+Same checks as accept.
+
+| Status | Result |
+|---|---|
+| 200 | `{ "invitation": { "status": "declined" } }` |

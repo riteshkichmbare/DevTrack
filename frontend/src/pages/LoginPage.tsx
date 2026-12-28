@@ -16,7 +16,7 @@ import { useLogin } from '@/hooks/useAuth';
 import { loginSchema, type LoginFormValues } from '@/lib/validation';
 import { getErrorMessage } from '@/lib/errors';
 import { applyServerFieldErrors } from '@/lib/serverErrors';
-import { getPostLoginPath } from '@/lib/authRedirect';
+import { emailFromState, getPostLoginPath } from '@/lib/authRedirect';
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -35,7 +35,7 @@ export function LoginPage() {
     formState: { errors },
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
-    defaultValues: { email: '', password: '' },
+    defaultValues: { email: emailFromState(location.state), password: '' },
     mode: 'onTouched', // check each field when the user leaves it, then on every change
   });
 
@@ -61,7 +61,7 @@ export function LoginPage() {
       footer={
         <span>
           No account?{' '}
-          <Link to="/register" className="font-medium text-foreground underline-offset-4 hover:underline">
+          <Link to="/register" state={location.state} className="font-medium text-foreground underline-offset-4 hover:underline">
             Create one
           </Link>
         </span>
