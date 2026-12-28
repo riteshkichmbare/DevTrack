@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { INVITABLE_ROLES } from '@/types/invitation';
 
 // Keep in sync with the backend rules (backend/src/validators/auth.validators.ts, docs/api.md).
 
@@ -62,3 +63,10 @@ export const profileSchema = z.object({
 
 export type OrganizationFormValues = z.infer<typeof organizationSchema>;
 export type ProfileFormValues = z.infer<typeof profileSchema>;
+
+export const inviteSchema = z.object({
+  email,
+  role: z.enum(INVITABLE_ROLES, { error: 'Choose a role' }),
+});
+
+export type InviteFormValues = z.infer<typeof inviteSchema>;

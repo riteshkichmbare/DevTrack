@@ -7,6 +7,8 @@ import {
   switchOrganization,
   updateOrganization,
 } from '../controllers/organization.controller.js';
+import { removeMember, updateMemberRole } from '../controllers/member.controller.js';
+import { orgInvitationRouter } from './invitation.routes.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { requireOrgMember } from '../middleware/requireOrgMember.js';
 import { requireRole } from '../middleware/requireRole.js';
@@ -14,6 +16,7 @@ import { validate } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import projectRoutes from './project.routes.js';
 import { createOrganizationSchema, updateOrganizationSchema } from '../validators/organization.validators.js';
+import { updateMemberRoleSchema } from '../validators/invitation.validators.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -33,6 +36,15 @@ orgRouter.get('/', getOrganization);
 orgRouter.patch('/', requireRole('admin'), validate({ body: updateOrganizationSchema }), asyncHandler(updateOrganization));
 orgRouter.post('/switch', asyncHandler(switchOrganization));
 orgRouter.get('/members', asyncHandler(listMembers));
+orgRouter.patch(
+  '/members/:userId',
+  requireRole('admin'),
+  validate({ body: updateMemberRoleSchema }),
+  asyncHandler(updateMemberRole),
+);
+// Admins remove others; any member may remove themselves (leave). Checked in the controller.
+orgRouter.delete('/members/:userId', asyncHandler(removeMember));
+orgRouter.use('/invitations', orgInvitationRouter);
 orgRouter.use('/projects', projectRoutes);
 
 router.use('/:orgId', orgRouter);

@@ -1,4 +1,4 @@
-import type { OrgRole } from '@/types/organization';
+import { ORG_ROLES, type OrgRole } from '@/types/organization';
 
 /**
  * UI-only helpers for showing or hiding actions.
@@ -26,3 +26,19 @@ export function canDeleteProject(role: OrgRole | undefined): boolean {
 }
 
 // Editing a specific project also allows its lead: use `project.canManage` from the API for that.
+
+const ROLE_RANK: Record<OrgRole, number> = { developer: 1, project_manager: 2, admin: 3, owner: 4 };
+
+/** Owners and admins invite people, change roles and remove members. */
+export const canManageMembers = canManageOrg;
+
+/** Roles someone with `actorRole` may give: up to their own (only owners make owners). */
+export function assignableRoles(actorRole: OrgRole): OrgRole[] {
+  return ORG_ROLES.filter((role) => ROLE_RANK[role] <= ROLE_RANK[actorRole]);
+}
+
+/** Whether `actorRole` may change or remove a member with `targetRole`. Admins cannot touch owners. */
+export function canEditMember(actorRole: OrgRole, targetRole: OrgRole): boolean {
+  if (!canManageMembers(actorRole)) return false;
+  return actorRole === 'owner' || targetRole !== 'owner';
+}

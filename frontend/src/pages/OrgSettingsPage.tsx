@@ -10,6 +10,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FieldError } from '@/components/FieldError';
 import { FormError } from '@/components/FormError';
+import { LeaveOrganizationCard } from '@/components/LeaveOrganizationCard';
+import { useAuth } from '@/hooks/useAuth';
 import { useCurrentOrg } from '@/hooks/useCurrentOrg';
 import { useUpdateOrganization } from '@/hooks/useOrganizations';
 import { canManageOrg, ROLE_LABELS } from '@/lib/permissions';
@@ -21,6 +23,7 @@ const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 
 export function OrgSettingsPage() {
   const { org, orgId } = useCurrentOrg();
+  const { user } = useAuth();
   const updateMutation = useUpdateOrganization(orgId!);
   const [formError, setFormError] = useState<string | null>(null);
   const canEdit = canManageOrg(org?.role);
@@ -117,6 +120,8 @@ export function OrgSettingsPage() {
           </dl>
         </CardContent>
       </Card>
+
+      {user && <LeaveOrganizationCard org={org} userId={user.id} />}
     </div>
   );
 }

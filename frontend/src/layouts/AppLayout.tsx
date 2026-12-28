@@ -1,5 +1,5 @@
 import { Link, NavLink, Outlet, useMatch } from 'react-router-dom';
-import { ArrowLeft, FolderKanban, LayoutDashboard, Settings } from 'lucide-react';
+import { ArrowLeft, FolderKanban, LayoutDashboard, Settings, Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { getLastOrgId } from '@/lib/lastOrg';
 import { LogoWithName } from '@/components/Logo';
@@ -17,11 +17,12 @@ export function AppLayout() {
   const orgId = useMatch('/app/o/:orgId/*')?.params.orgId;
   const lastOrgId = getLastOrgId();
 
-  // Projects, Members, Risk Radar, Assistant... are added here as modules are built.
+  // Projects, Risk Radar, Assistant... are added here as modules are built.
   const navItems = orgId
     ? [
         { to: `/app/o/${orgId}`, label: 'Dashboard', icon: LayoutDashboard, end: true },
         { to: `/app/o/${orgId}/projects`, label: 'Projects', icon: FolderKanban, end: false },
+        { to: `/app/o/${orgId}/members`, label: 'Members', icon: Users, end: false },
         { to: `/app/o/${orgId}/settings`, label: 'Settings', icon: Settings, end: false },
       ]
     : [];

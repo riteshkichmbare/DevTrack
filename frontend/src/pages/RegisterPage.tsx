@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Loader2 } from 'lucide-react';
@@ -17,9 +17,12 @@ import { registerSchema, type RegisterFormValues } from '@/lib/validation';
 import { getErrorMessage } from '@/lib/errors';
 import { applyServerFieldErrors } from '@/lib/serverErrors';
 import { ApiRequestError } from '@/services/api';
+import { emailFromState, getPostLoginPath } from '@/lib/authRedirect';
 
 export function RegisterPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const from = getPostLoginPath(location.state);
   const registerMutation = useRegister();
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -30,7 +33,7 @@ export function RegisterPage() {
     formState: { errors },
   } = useForm<RegisterFormValues>({
     resolver: zodResolver(registerSchema),
-    defaultValues: { name: '', email: '', password: '', confirmPassword: '' },
+    defaultValues: { name: '', email: emailFromState(location.state), password: '', confirmPassword: '' },
     mode: 'onTouched', // check each field when the user leaves it, then on every change
   });
 
@@ -39,7 +42,7 @@ export function RegisterPage() {
     try {
       const user = await registerMutation.mutateAsync({ name, email, password });
       toast.success(`Welcome to DevTrack, ${user.name}!`);
-      navigate('/app', { replace: true });
+      navigate(from, { replace: true });
     } catch (err) {
       if (err instanceof ApiRequestError && err.status === 409) {
         setError('email', { type: 'server', message: 'An account with this email already exists' });
@@ -60,7 +63,7 @@ export function RegisterPage() {
       footer={
         <span>
           Already have an account?{' '}
-          <Link to="/login" className="font-medium text-foreground underline-offset-4 hover:underline">
+          <Link to="/login" state={location.state} className="font-medium text-foreground underline-offset-4 hover:underline">
             Log in
           </Link>
         </span>

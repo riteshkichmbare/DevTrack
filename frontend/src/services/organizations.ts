@@ -3,6 +3,7 @@ import type {
   CreateOrganizationInput,
   Member,
   Organization,
+  OrgRole,
   UpdateOrganizationInput,
 } from '@/types/organization';
 
@@ -35,4 +36,19 @@ export async function updateOrganization(orgId: string, input: UpdateOrganizatio
 export async function listMembers(orgId: string): Promise<Member[]> {
   const data = await api<{ members: Member[] }>(`/organizations/${encodeURIComponent(orgId)}/members`);
   return data.members;
+}
+
+export async function updateMemberRole(orgId: string, userId: string, role: OrgRole): Promise<Member> {
+  const data = await api<{ member: Member }>(
+    `/organizations/${encodeURIComponent(orgId)}/members/${encodeURIComponent(userId)}`,
+    { method: 'PATCH', body: JSON.stringify({ role }) },
+  );
+  return data.member;
+}
+
+/** Removes a member, or leaves the organization when userId is the current user. */
+export async function removeMember(orgId: string, userId: string): Promise<void> {
+  await api(`/organizations/${encodeURIComponent(orgId)}/members/${encodeURIComponent(userId)}`, {
+    method: 'DELETE',
+  });
 }
