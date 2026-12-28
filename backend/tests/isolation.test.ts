@@ -75,3 +75,10 @@ describe('probing for organizations', () => {
     expect(res.status).toBe(401);
   });
 });
+
+describe('members list isolation', () => {
+  it('Bob cannot list the members of Org A', async () => {
+    const res = await bob.agent.get(`/api/v1/organizations/${orgA.id}/members`);
+    expect(res.status).toBe(404);
+  });
+});

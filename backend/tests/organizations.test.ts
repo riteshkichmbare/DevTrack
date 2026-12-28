@@ -95,7 +95,7 @@ describe('GET /api/v1/organizations', () => {
     const aliceOrg = await createOrg(alice.agent, 'Alice Team');
     const bobOrg = await createOrg(bob.agent, 'Bob Team');
     await createOrg(bob.agent, 'Bob Private');
-    await addMember(bobOrg.id, alice.id, 'member');
+    await addMember(bobOrg.id, alice.id, 'developer');
 
     const res = await alice.agent.get('/api/v1/organizations');
 
@@ -103,7 +103,7 @@ describe('GET /api/v1/organizations', () => {
     const list = res.body.data.organizations.map((o: { name: string; role: string }) => [o.name, o.role]);
     expect(list).toEqual([
       ['Alice Team', 'owner'],
-      ['Bob Team', 'member'],
+      ['Bob Team', 'developer'],
     ]);
     expect(res.body.data.organizations[0].id).toBe(aliceOrg.id);
   });
@@ -151,16 +151,16 @@ describe('PATCH /api/v1/organizations/:orgId', () => {
     expect(res.status).toBe(200);
   });
 
-  it('returns 403 for a member, and changes nothing', async () => {
+  it.each(['project_manager', 'developer'] as const)('returns 403 for a %s, and changes nothing', async (role) => {
     const alice = await signUp(app, 'Alice');
     const bob = await signUp(app, 'Bob');
     const org = await createOrg(alice.agent, 'College Project');
-    await addMember(org.id, bob.id, 'member');
+    await addMember(org.id, bob.id, role);
 
     const res = await bob.agent.patch(`/api/v1/organizations/${org.id}`).send({ name: 'Hacked' });
 
     expect(res.status).toBe(403);
-    expect(res.body.error.code).toBe('FORBIDDEN');
+    expect(res.body.error).toMatchObject({ code: 'FORBIDDEN', message: 'Only owners and admins can do this' });
     expect((await OrganizationModel.findById(org.id))?.name).toBe('College Project');
   });
 
@@ -191,7 +191,7 @@ describe('memberships', () => {
   it('cannot add the same user to an organization twice', async () => {
     const alice = await signUp(app, 'Alice');
     const org = await createOrg(alice.agent, 'College Project');
-    await expect(addMember(org.id, alice.id, 'member')).rejects.toMatchObject({ code: 11000 });
+    await expect(addMember(org.id, alice.id, 'developer')).rejects.toMatchObject({ code: 11000 });
   });
 
   it('/auth/me forgets an organization the user is no longer a member of', async () => {
@@ -201,5 +201,74 @@ describe('memberships', () => {
 
     const me = await alice.agent.get('/api/v1/auth/me');
     expect(me.body.data.user.lastOrganizationId).toBeNull();
+  });
+});
+
+describe('GET /api/v1/organizations/:orgId/members', () => {
+  it('lists everyone in the organization with their role, oldest member first', async () => {
+    const alice = await signUp(app, 'Alice');
+    const bob = await signUp(app, 'Bob');
+    const carol = await signUp(app, 'Carol');
+    const org = await createOrg(alice.agent, 'College Project');
+    await addMember(org.id, bob.id, 'project_manager');
+    await addMember(org.id, carol.id, 'developer');
+
+    const res = await carol.agent.get(`/api/v1/organizations/${org.id}/members`); // any member may look
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.members.map((m: { name: string; role: string }) => [m.name, m.role])).toEqual([
+      ['Alice', 'owner'],
+      ['Bob', 'project_manager'],
+      ['Carol', 'developer'],
+    ]);
+    expect(res.body.data.members[0]).toMatchObject({
+      userId: alice.id,
+      email: 'alice@example.com',
+      avatarUrl: null,
+    });
+    expect(res.body.data.members[0].joinedAt).toBeTypeOf('string');
+  });
+
+  it('never includes password hashes or other private fields', async () => {
+    const alice = await signUp(app, 'Alice');
+    const org = await createOrg(alice.agent, 'College Project');
+
+    const res = await alice.agent.get(`/api/v1/organizations/${org.id}/members`);
+
+    expect(Object.keys(res.body.data.members[0]).sort()).toEqual(['avatarUrl', 'email', 'joinedAt', 'name', 'role', 'userId']);
+  });
+});
+
+describe('PATCH /api/v1/auth/me', () => {
+  it('changes the name and keeps it', async () => {
+    const alice = await signUp(app, 'Alice');
+
+    const res = await alice.agent.patch('/api/v1/auth/me').send({ name: '  Alice Smith  ' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.user.name).toBe('Alice Smith');
+    expect((await alice.agent.get('/api/v1/auth/me')).body.data.user.name).toBe('Alice Smith');
+  });
+
+  it('ignores fields other than the name', async () => {
+    const alice = await signUp(app, 'Alice');
+
+    await alice.agent.patch('/api/v1/auth/me').send({ name: 'Alice', email: 'hacker@example.com', passwordHash: 'x' });
+
+    const user = await UserModel.findById(alice.id).select('+passwordHash');
+    expect(user?.email).toBe('alice@example.com');
+    expect(user?.passwordHash).not.toBe('x');
+  });
+
+  it('returns 400 for an invalid name', async () => {
+    const alice = await signUp(app, 'Alice');
+    const res = await alice.agent.patch('/api/v1/auth/me').send({ name: 'A' });
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('returns 401 when not logged in', async () => {
+    const res = await request(app).patch('/api/v1/auth/me').send({ name: 'Alice' });
+    expect(res.status).toBe(401);
   });
 });

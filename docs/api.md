@@ -94,6 +94,17 @@ Body:
 
 The frontend treats 401 from `/auth/me` as "logged out", not as an error.
 
+### PATCH `/auth/me`
+
+Updates the logged-in user's own profile. Body: `{ "name": "New Name" }` (2–50 characters, trimmed).
+Other fields (email, password...) are ignored here.
+
+| Status | Result |
+|---|---|
+| 200 | `{ "user": User }` |
+| 400 | `VALIDATION_ERROR` |
+| 401 | `UNAUTHORIZED` |
+
 ### POST `/auth/forgot-password`
 
 Body: `{ "email": "ritesh@example.com" }`
@@ -139,19 +150,22 @@ Every route below needs the auth cookie (otherwise `401`).
 
 ### Roles
 
-Stored on the membership, so a user can be the owner of one organization and a member of another.
+Stored on the membership, so a user can be the owner of one organization and a developer in another.
+From most to least powerful: `owner` > `admin` > `project_manager` > `developer`.
 
-| Action | owner | admin | member |
-|---|:-:|:-:|:-:|
-| View the organization and its data | yes | yes | yes |
-| Rename the organization | yes | yes | no (`403`) |
-| Invite people and change roles (Week 3) | yes | yes | no |
-| Delete the organization (later) | yes | no | no |
+| Action | owner | admin | project_manager | developer |
+|---|:-:|:-:|:-:|:-:|
+| View the organization, its members and its data | yes | yes | yes | yes |
+| Rename the organization | yes | yes | no (`403`) | no (`403`) |
+| Invite people and change roles (Week 3) | yes | yes | no | no |
+| Delete the organization (later) | yes | no | no | no |
+
+Project and task permissions for `project_manager` vs `developer` are decided with those features.
 
 ### Access rules
 
 - Not a member, or the organization does not exist: **`404 NOT_FOUND`** (the same response, so outsiders cannot tell whether an organization exists).
-- A member whose role is too low: **`403 FORBIDDEN`**.
+- A member whose role is too low: **`403 FORBIDDEN`**, e.g. "Only owners and admins can do this".
 - Anything organization-owned (projects, tasks...) lives under `/organizations/:orgId/...` and gets these checks automatically.
 
 ### Organization object
@@ -168,9 +182,21 @@ Stored on the membership, so a user can be the owner of one organization and a m
 }
 ```
 
-- `role` is the **current user's** role in this organization: `owner`, `admin` or `member`.
-  > **Open question:** the frontend proposes `owner`, `admin`, `project_manager`, `developer`. Agree on one set before Week 3 invitations; until then only `owner` occurs.
-- `slug` is for frontend URLs (`/app/college-project`). It is unique, set once from the name and never changes, even on rename. A taken name gets a suffix (`college-project-x7k2`).
+- `role` is the **current user's** role in this organization.
+- `slug` is unique, set once from the name and never changes, even on rename. A taken name gets a suffix (`college-project-x7k2`).
+
+### Member object
+
+```json
+{
+  "userId": "665f1c...",
+  "name": "Shreya",
+  "email": "shreya@example.com",
+  "avatarUrl": null,
+  "role": "admin",
+  "joinedAt": "2026-12-28T10:00:00.000Z"
+}
+```
 
 ### POST `/organizations`
 
@@ -189,14 +215,14 @@ The creator becomes the **owner**, and it becomes their `lastOrganizationId`.
 |---|---|
 | 200 | `{ "organizations": Organization[] }`: only the user's own, oldest first, each with their `role`. Empty for a new user. |
 
-### GET `/organizations/:orgId` (members)
+### GET `/organizations/:orgId` (any member)
 
 | Status | Result |
 |---|---|
 | 200 | `{ "organization": Organization }` |
 | 404 | `NOT_FOUND` |
 
-### PATCH `/organizations/:orgId` (admin or owner)
+### PATCH `/organizations/:orgId` (owner or admin)
 
 Body: `{ "name": "New Name" }`. The slug stays the same.
 
@@ -204,13 +230,22 @@ Body: `{ "name": "New Name" }`. The slug stays the same.
 |---|---|
 | 200 | `{ "organization": Organization }` |
 | 400 | `VALIDATION_ERROR` |
-| 403 | `FORBIDDEN`: members cannot rename |
+| 403 | `FORBIDDEN`: project managers and developers cannot rename |
 | 404 | `NOT_FOUND` |
 
-### POST `/organizations/:orgId/switch` (members)
+### GET `/organizations/:orgId/members` (any member)
 
-Remembers this organization as the one to open after login (`lastOrganizationId` in `/auth/me`).
-Call it when the user picks an organization in the switcher.
+Everyone in the organization, oldest member first. Only public profile fields.
+
+| Status | Result |
+|---|---|
+| 200 | `{ "members": Member[] }` |
+| 404 | `NOT_FOUND` |
+
+### POST `/organizations/:orgId/switch` (any member)
+
+Remembers this organization as the one to open after login (`lastOrganizationId` in `/auth/me`),
+so it follows the user across browsers and devices. Call it when the user picks an organization in the switcher.
 
 | Status | Result |
 |---|---|
@@ -221,37 +256,3 @@ Call it when the user picks an organization in the switcher.
 
 1. `GET /auth/me`. If `lastOrganizationId` is set, open that organization.
 2. Otherwise `GET /organizations`. If it is empty, show the create-organization page; if not, open the first one and call `/switch`.
-
-## Proposed by the frontend, not built yet
-
-The frontend (Week 2, Person B) already calls these; the backend does not have them yet.
-
-### PATCH `/auth/me`
-
-Body: `{ "name": "New Name" }` (2–50 characters, trimmed). Used by the profile settings page.
-
-| Status | Result |
-|---|---|
-| 200 | `{ "user": User }` |
-| 400 | `VALIDATION_ERROR` |
-| 401 | `UNAUTHORIZED` |
-
-### GET `/organizations/:orgId/members` (any member)
-
-| Status | Result |
-|---|---|
-| 200 | `{ "members": Member[] }` |
-| 404 | `NOT_FOUND` |
-
-Member object:
-
-```json
-{
-  "userId": "665f1c...",
-  "name": "Shreya",
-  "email": "shreya@example.com",
-  "avatarUrl": null,
-  "role": "admin",
-  "joinedAt": "2026-12-28T10:00:00.000Z"
-}
-```

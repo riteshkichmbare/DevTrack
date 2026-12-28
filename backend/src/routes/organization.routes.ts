@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   createOrganization,
   getOrganization,
+  listMembers,
   listOrganizations,
   switchOrganization,
   updateOrganization,
@@ -30,6 +31,7 @@ orgRouter.use(requireOrgMember);
 orgRouter.get('/', getOrganization);
 orgRouter.patch('/', requireRole('admin'), validate({ body: updateOrganizationSchema }), asyncHandler(updateOrganization));
 orgRouter.post('/switch', asyncHandler(switchOrganization));
+orgRouter.get('/members', asyncHandler(listMembers));
 
 router.use('/:orgId', orgRouter);
 

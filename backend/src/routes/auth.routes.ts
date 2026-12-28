@@ -9,6 +9,7 @@ import {
   me,
   register,
   resetPassword,
+  updateMe,
 } from '../controllers/auth.controller.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { validate } from '../middleware/validate.js';
@@ -19,6 +20,7 @@ import {
   loginSchema,
   registerSchema,
   resetPasswordSchema,
+  updateProfileSchema,
 } from '../validators/auth.validators.js';
 
 // Stricter limit on credential endpoints to slow down password guessing and email spam.
@@ -40,6 +42,7 @@ router.post('/register', authLimiter, validate({ body: registerSchema }), asyncH
 router.post('/login', authLimiter, validate({ body: loginSchema }), asyncHandler(login));
 router.post('/logout', logout);
 router.get('/me', requireAuth, asyncHandler(me));
+router.patch('/me', requireAuth, validate({ body: updateProfileSchema }), asyncHandler(updateMe));
 
 router.post('/forgot-password', authLimiter, validate({ body: forgotPasswordSchema }), asyncHandler(forgotPassword));
 router.post('/reset-password', authLimiter, validate({ body: resetPasswordSchema }), asyncHandler(resetPassword));

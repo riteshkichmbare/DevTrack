@@ -15,12 +15,14 @@ const newPassword = z
   // bcrypt only uses the first 72 bytes of a password
   .max(72, 'Password must be at most 72 characters');
 
+const name = z
+  .string({ error: 'Name is required' })
+  .trim()
+  .min(2, 'Name must be at least 2 characters')
+  .max(50, 'Name must be at most 50 characters');
+
 export const registerSchema = z.object({
-  name: z
-    .string({ error: 'Name is required' })
-    .trim()
-    .min(2, 'Name must be at least 2 characters')
-    .max(50, 'Name must be at most 50 characters'),
+  name,
   email,
   password: newPassword,
 });
@@ -32,6 +34,9 @@ export const loginSchema = z.object({
 
 export const forgotPasswordSchema = z.object({ email });
 
+/** PATCH /auth/me: only the name can be changed here (email and password have their own flows). */
+export const updateProfileSchema = z.object({ name });
+
 export const resetPasswordSchema = z.object({
   token: z.string({ error: 'Reset token is required' }).regex(/^[a-f0-9]{64}$/, 'Invalid reset link'),
   password: newPassword,
@@ -40,4 +45,5 @@ export const resetPasswordSchema = z.object({
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
+export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;

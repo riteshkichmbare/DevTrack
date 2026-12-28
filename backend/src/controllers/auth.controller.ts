@@ -23,6 +23,7 @@ import type {
   LoginInput,
   RegisterInput,
   ResetPasswordInput,
+  UpdateProfileInput,
 } from '../validators/auth.validators.js';
 
 const BCRYPT_COST = 12;
@@ -101,6 +102,17 @@ export async function me(req: Request, res: Response) {
       await UserModel.updateOne({ _id: user._id }, { lastOrganization: null });
     }
   }
+
+  sendSuccess(res, { user });
+}
+
+/** PATCH /auth/me: update the logged-in user's own profile (currently just the name). */
+export async function updateMe(req: Request, res: Response) {
+  const { name } = res.locals.validated.body as UpdateProfileInput;
+  const user = req.user!;
+
+  user.name = name;
+  await user.save();
 
   sendSuccess(res, { user });
 }

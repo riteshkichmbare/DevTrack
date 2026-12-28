@@ -97,6 +97,29 @@ export async function updateOrganization(req: Request, res: Response) {
   sendSuccess(res, { organization: toResponse(organization, req.membership!.role) });
 }
 
+type MemberUser = { _id: unknown; name: string; email: string; avatarUrl?: string | null };
+
+/** GET /organizations/:orgId/members (any member): everyone in the organization, oldest member first. */
+export async function listMembers(req: Request, res: Response) {
+  const memberships = await MembershipModel.find({ organization: req.organization!._id })
+    .sort({ createdAt: 1 })
+    // Only public profile fields: never passwords, Google ids or reset tokens.
+    .populate<{ user: MemberUser | null }>('user', 'name email avatarUrl');
+
+  const members = memberships
+    .filter((m) => m.user) // skip memberships whose user account was deleted
+    .map((m) => ({
+      userId: String(m.user!._id),
+      name: m.user!.name,
+      email: m.user!.email,
+      avatarUrl: m.user!.avatarUrl ?? null,
+      role: m.role,
+      joinedAt: m.createdAt,
+    }));
+
+  sendSuccess(res, { members });
+}
+
 /** POST /organizations/:orgId/switch: remember this as the organization to open after login. */
 export async function switchOrganization(req: Request, res: Response) {
   const organization = req.organization!;

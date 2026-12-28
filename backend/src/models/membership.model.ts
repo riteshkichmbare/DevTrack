@@ -1,11 +1,22 @@
 import { Schema, model, type HydratedDocument, type InferSchemaType } from 'mongoose';
 
-/** From most to least powerful. The role lives on the membership: one user can be an owner here and a member there. */
-export const ROLES = ['owner', 'admin', 'member'] as const;
+/**
+ * From most to least powerful. The role lives on the membership: one user can be an owner
+ * in one organization and a developer in another. Keep in sync with frontend/src/types/organization.ts.
+ */
+export const ROLES = ['owner', 'admin', 'project_manager', 'developer'] as const;
 export type Role = (typeof ROLES)[number];
 
 /** Higher number = more power. Used by requireRole('admin') to mean "admin or higher". */
-export const ROLE_RANK: Record<Role, number> = { member: 1, admin: 2, owner: 3 };
+export const ROLE_RANK: Record<Role, number> = { developer: 1, project_manager: 2, admin: 3, owner: 4 };
+
+/** Readable names, used in error messages. */
+export const ROLE_LABELS: Record<Role, string> = {
+  owner: 'Owner',
+  admin: 'Admin',
+  project_manager: 'Project Manager',
+  developer: 'Developer',
+};
 
 export function hasRoleAtLeast(role: Role, minimum: Role): boolean {
   return ROLE_RANK[role] >= ROLE_RANK[minimum];
