@@ -14,14 +14,15 @@ const queryClient = new QueryClient({
 });
 
 /**
- * Development only: when VITE_ENABLE_MOCKS=true, fake the organization API in the browser
- * (src/mocks) until the real backend endpoints exist. Never runs in a production build.
+ * Development only: when VITE_ENABLE_MOCKS=true, fake the task API in the browser (src/mocks)
+ * until Person A's tasks endpoints exist. Everything else uses the real backend.
+ * Never runs in a production build.
  */
 async function enableMocking() {
   if (!import.meta.env.DEV || import.meta.env.VITE_ENABLE_MOCKS !== 'true') return;
   const { worker } = await import('./mocks/browser');
   await worker.start({ onUnhandledFrame: 'bypass', quiet: true });
-  console.info('[DevTrack] Mock API enabled for organizations. Reset with __devtrackMocks.reset()');
+  console.info('[DevTrack] Mock task API enabled. Reset with __devtrackMocks.reset()');
 }
 
 await enableMocking();

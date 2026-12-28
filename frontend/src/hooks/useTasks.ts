@@ -1,0 +1,137 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import * as taskService from '@/services/tasks';
+import type { CreateTaskInput, Task, TaskComment, UpdateTaskInput } from '@/types/task';
+
+/** Everything task-related lives under ['organizations', orgId, 'tasks'], so switching organizations never mixes data. */
+const tasksRoot = (orgId: string) => ['organizations', orgId, 'tasks'] as const;
+export const projectTasksQueryKey = (orgId: string, projectId: string) => [...tasksRoot(orgId), 'project', projectId] as const;
+export const taskQueryKey = (orgId: string, taskId: string) => [...tasksRoot(orgId), 'detail', taskId] as const;
+export const taskSummaryQueryKey = (orgId: string) => [...tasksRoot(orgId), 'summary'] as const;
+
+type TaskDetail = { task: Task; comments: TaskComment[] };
+
+/** All tasks of one project (the board). */
+export function useProjectTasks(orgId: string, projectId: string | undefined) {
+  return useQuery({
+    queryKey: projectTasksQueryKey(orgId, projectId ?? ''),
+    queryFn: () => taskService.listProjectTasks(orgId, projectId!),
+    enabled: Boolean(projectId),
+  });
+}
+
+/** One task with its comments (the details panel). */
+export function useTask(orgId: string, taskId: string | null) {
+  return useQuery({
+    queryKey: taskQueryKey(orgId, taskId ?? ''),
+    queryFn: () => taskService.getTask(orgId, taskId!),
+    enabled: Boolean(taskId),
+    retry: false,
+  });
+}
+
+export function useTaskSummary(orgId: string) {
+  return useQuery({ queryKey: taskSummaryQueryKey(orgId), queryFn: () => taskService.getTaskSummary(orgId) });
+}
+
+/** Keeps the board list, the open task and the dashboard numbers in step after a change. */
+function useTaskCache(orgId: string, projectId: string) {
+  const queryClient = useQueryClient();
+  const listKey = projectTasksQueryKey(orgId, projectId);
+  return {
+    queryClient,
+    listKey,
+    putTask(task: Task) {
+      queryClient.setQueryData<Task[]>(listKey, (old) =>
+        old?.some((t) => t.id === task.id) ? old.map((t) => (t.id === task.id ? task : t)) : [...(old ?? []), task],
+      );
+      queryClient.setQueryData<TaskDetail>(taskQueryKey(orgId, task.id), (old) => (old ? { ...old, task } : old));
+    },
+    refreshSummary() {
+      void queryClient.invalidateQueries({ queryKey: taskSummaryQueryKey(orgId) });
+    },
+  };
+}
+
+export function useCreateTask(orgId: string, projectId: string) {
+  const cache = useTaskCache(orgId, projectId);
+  return useMutation({
+    mutationFn: (input: CreateTaskInput) => taskService.createTask(orgId, projectId, input),
+    onSuccess: (task) => {
+      cache.putTask(task);
+      cache.refreshSummary();
+    },
+  });
+}
+
+/**
+ * Any change to a task, including drag and drop (status + position).
+ * The board updates at once (optimistic); if the server refuses, the old state comes back
+ * and the caller shows the error.
+ */
+export function useUpdateTask(orgId: string, projectId: string) {
+  const cache = useTaskCache(orgId, projectId);
+  const { queryClient, listKey } = cache;
+
+  return useMutation({
+    mutationFn: ({ taskId, changes }: { taskId: string; changes: UpdateTaskInput }) =>
+      taskService.updateTask(orgId, taskId, changes),
+
+    onMutate: async ({ taskId, changes }) => {
+      await queryClient.cancelQueries({ queryKey: listKey });
+      const detailKey = taskQueryKey(orgId, taskId);
+      const previousList = queryClient.getQueryData<Task[]>(listKey);
+      const previousDetail = queryClient.getQueryData<TaskDetail>(detailKey);
+
+      // Only fields the board can show without the server (assignee needs the person, so it waits).
+      const { assigneeId: _assigneeId, ...visible } = changes;
+      const apply = (t: Task): Task => ({ ...t, ...visible });
+      queryClient.setQueryData<Task[]>(listKey, (old) => old?.map((t) => (t.id === taskId ? apply(t) : t)));
+      queryClient.setQueryData<TaskDetail>(detailKey, (old) => (old ? { ...old, task: apply(old.task) } : old));
+
+      return { previousList, previousDetail, detailKey };
+    },
+
+    onError: (_err, _vars, context) => {
+      if (!context) return;
+      queryClient.setQueryData(listKey, context.previousList);
+      queryClient.setQueryData(context.detailKey, context.previousDetail);
+    },
+
+    onSuccess: (task, { changes }) => {
+      cache.putTask(task);
+      // The server renumbered the column (positions got too close): reload the board.
+      if (changes.position !== undefined && task.position !== changes.position) {
+        void queryClient.invalidateQueries({ queryKey: listKey });
+      }
+    },
+
+    onSettled: () => cache.refreshSummary(),
+  });
+}
+
+export function useDeleteTask(orgId: string, projectId: string) {
+  const cache = useTaskCache(orgId, projectId);
+  return useMutation({
+    mutationFn: (taskId: string) => taskService.deleteTask(orgId, taskId),
+    onSuccess: (_data, taskId) => {
+      cache.queryClient.setQueryData<Task[]>(cache.listKey, (old) => old?.filter((t) => t.id !== taskId));
+      cache.queryClient.removeQueries({ queryKey: taskQueryKey(orgId, taskId) });
+      cache.refreshSummary();
+    },
+  });
+}
+
+export function useAddComment(orgId: string, projectId: string, taskId: string) {
+  const cache = useTaskCache(orgId, projectId);
+  return useMutation({
+    mutationFn: (body: string) => taskService.addComment(orgId, taskId, body),
+    onSuccess: (comment) => {
+      cache.queryClient.setQueryData<TaskDetail>(taskQueryKey(orgId, taskId), (old) =>
+        old ? { task: { ...old.task, commentCount: old.task.commentCount + 1 }, comments: [...old.comments, comment] } : old,
+      );
+      cache.queryClient.setQueryData<Task[]>(cache.listKey, (old) =>
+        old?.map((t) => (t.id === taskId ? { ...t, commentCount: t.commentCount + 1 } : t)),
+      );
+    },
+  });
+}
