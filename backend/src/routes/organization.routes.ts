@@ -8,6 +8,11 @@ import {
   updateOrganization,
 } from '../controllers/organization.controller.js';
 import { removeMember, updateMemberRole } from '../controllers/member.controller.js';
+import {
+  disconnectGithubInstallation,
+  getGithubConnection,
+  startGithubInstall,
+} from '../controllers/githubInstall.controller.js';
 import { orgInvitationRouter } from './invitation.routes.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { requireOrgMember } from '../middleware/requireOrgMember.js';
@@ -48,6 +53,9 @@ orgRouter.delete('/members/:userId', asyncHandler(removeMember));
 orgRouter.use('/invitations', orgInvitationRouter);
 orgRouter.use('/projects', projectRoutes);
 orgRouter.use('/tasks', orgTaskRouter);
+orgRouter.get('/github', asyncHandler(getGithubConnection));
+orgRouter.post('/github/install', requireRole('admin'), asyncHandler(startGithubInstall));
+orgRouter.delete('/github/installations/:installationId', requireRole('admin'), asyncHandler(disconnectGithubInstallation));
 
 router.use('/:orgId', orgRouter);
 

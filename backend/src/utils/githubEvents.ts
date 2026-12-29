@@ -36,7 +36,7 @@ const repositorySchema = z.object({
   html_url: z.string().optional(),
   default_branch: z.string().optional(),
 });
-type RepositoryPayload = z.infer<typeof repositorySchema>;
+export type RepositoryPayload = z.infer<typeof repositorySchema>;
 
 const installationSchema = z.object({
   id: z.number(),
@@ -81,7 +81,7 @@ async function saveInstallation(installation: z.infer<typeof installationSchema>
   );
 }
 
-async function saveRepositories(installationId: number, organization: Types.ObjectId | null, repos: RepositoryPayload[]) {
+export async function saveRepositories(installationId: number, organization: Types.ObjectId | null, repos: RepositoryPayload[]) {
   if (repos.length === 0) return;
   await RepositoryModel.bulkWrite(
     repos.map((repo) => ({
@@ -106,7 +106,7 @@ async function saveRepositories(installationId: number, organization: Types.Obje
   );
 }
 
-async function markRepositoriesRemoved(filter: Record<string, unknown>) {
+export async function markRepositoriesRemoved(filter: Record<string, unknown>) {
   await RepositoryModel.updateMany({ ...filter, removedAt: null }, { $set: { removedAt: new Date() } });
 }
 

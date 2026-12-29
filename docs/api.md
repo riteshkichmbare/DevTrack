@@ -754,9 +754,36 @@ Events handled:
 | `pull_request` | Stores the pull request's latest state (open / closed / merged, draft, branches). An event older than the stored copy (GitHub's `updated_at`) does not overwrite it. Links mentioned tasks. |
 | `pull_request_review` | Keeps each reviewer's latest approve / request-changes review. `reviewDecision`: `changes_requested` if anyone requests changes, else `approved` if anyone approved, else `none`. Comment-only reviews change nothing; a dismissed review is removed. |
 
-An installation is ignored until it is **connected** to a DevTrack organization. Until the "Connect GitHub" flow is built, connect it in development with `npm run github:connect -- <installationId> <organization-slug> [--seed]` (run without arguments to list both).
+An installation is ignored until it is **connected** to a DevTrack organization, with the "Connect GitHub" flow below. In development you can also connect one directly with `npm run github:connect -- <installationId> <organization-slug> [--seed]` (run without arguments to list both).
 
 Links are only added, never removed: editing a key out of a pull request title keeps the existing link.
+
+### Connect GitHub
+
+GitHub App settings this needs: **Request user authorization (OAuth) during installation** turned on, a client secret, and the **Callback URL** set to `<frontend origin>/api/v1/github/callback` in development (through the Vite proxy, so the login cookie is sent; e.g. `http://localhost:5173/api/v1/github/callback`) or the backend's URL in production. Server settings: `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_PRIVATE_KEY`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`.
+
+| Endpoint | Who | Response |
+|---|---|---|
+| POST `/organizations/:orgId/github/install` | owner, admin | `200 { "url" }`: send the browser there. The URL carries a signed `state` (organization, user; 15 minutes). `503 GITHUB_NOT_CONFIGURED` without the settings above. |
+| GET `/github/callback` | the browser, sent by GitHub | Redirects to the frontend (see below). |
+| GET `/organizations/:orgId/github` | any member | `200 { "configured", "installations": [{ "installationId", "account": { "id", "login", "type" } \| null, "status", "repositorySelection", "connectedAt" }], "repositories": [{ "id", "installationId", "name", "fullName", "private", "htmlUrl", "defaultBranch" }] }` |
+| DELETE `/organizations/:orgId/github/installations/:installationId` | owner, admin | `200 { "disconnected": true }`. New activity is ignored from then on; saved commits, pull requests and task links stay. `404` if this organization doesn't have that installation. The app stays installed on GitHub. |
+
+The callback never trusts the `installation_id` in the address on its own. It checks the state, that the same user is still logged in and still an owner or admin, then swaps GitHub's one-time `code` for the user's token and asks GitHub (`GET /user/installations`) whether that user can access the installation. The user token is not stored. An installation connected to another organization is refused (unless it was uninstalled).
+
+Where the callback sends the browser:
+
+| Redirect | When |
+|---|---|
+| `/app/o/<orgId>/settings?github=connected` | Connected; repositories saved. |
+| `…/settings?github=requested` | A GitHub organization member asked its admins to approve the install. |
+| `…/settings?github_error=forbidden_installation` | GitHub says this user can't access that installation. |
+| `…/settings?github_error=already_connected` | Another DevTrack organization has it. |
+| `…/settings?github_error=wrong_user` / `login_required` / `forbidden` | A different user, nobody, or someone no longer an owner or admin finished the flow. |
+| `…/settings?github_error=unverified` | No `code`: user authorization during installation is off in the GitHub App. |
+| `…/settings?github_error=github_failed` / `not_configured` | GitHub API error, or the server lost its settings. |
+| `/app?github_error=invalid_state` | Missing, tampered or expired state. |
+| `/app?github=updated` | The repository selection was changed on GitHub (webhooks update the list). |
 
 ### A task's GitHub activity
 

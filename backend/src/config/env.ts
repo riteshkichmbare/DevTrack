@@ -21,6 +21,9 @@ const envSchema = z.object({
   GITHUB_APP_SLUG: z.string().optional(),
   GITHUB_PRIVATE_KEY: z.string().optional(),
   GITHUB_WEBHOOK_SECRET: z.string().optional(),
+  // 'Request user authorization (OAuth) during installation' in the GitHub App: proves who installed it
+  GITHUB_CLIENT_ID: z.string().optional(),
+  GITHUB_CLIENT_SECRET: z.string().optional(),
   AI_PROVIDER: z.enum(['gemini', 'disabled']).default('disabled'),
   GEMINI_API_KEY: z.string().optional(),
 });
