@@ -721,3 +721,64 @@ sorted by name, so each card can link to the right board. "Today" for overdue is
 | GET `/organizations/:orgId/tasks/:taskId/comments?limit=50&cursor=...` | any member | `200 { "comments": Comment[], "nextCursor": string \| null }`, oldest first, in pages (limit 1–100). |
 | PATCH `/organizations/:orgId/tasks/:taskId/comments/:commentId` `{ "body" }` | the author | `200 { "comment": Comment }`, sets `editedAt`. |
 | DELETE `/organizations/:orgId/tasks/:taskId/comments/:commentId` | the author or a manager | `200 null`; `commentCount` goes down. |
+
+## GitHub
+
+DevTrack connects to GitHub through a **GitHub App** (read-only permissions: Contents, Metadata, Pull requests). GitHub sends repository activity to the webhook below; DevTrack stores it and links it to tasks whose key (`WEB-12`) appears in a commit message, pull request title, pull request description or branch name. Keys are matched case-insensitively (`web-12-navbar` counts) and only against the projects of the organization the installation is connected to.
+
+### Webhook
+
+| Endpoint | Who | Notes |
+|---|---|---|
+| POST `/webhooks/github` | GitHub only | Not JSON-parsed by Express: the raw body is checked against the `X-Hub-Signature-256` header with `GITHUB_WEBHOOK_SECRET`. Not rate limited. |
+
+Responses:
+
+| Status | When |
+|---|---|
+| `200 { "status": "processed", "details"? }` | Handled. `details` has e.g. `{ "commits": 2, "linkedTasks": ["WEB-1"] }`. |
+| `200 { "status": "ignored", "reason" }` | Valid but not used: unknown event, branch deletion, installation not connected to an organization. |
+| `200 { "status": "duplicate" }` | This `X-GitHub-Delivery` id was already handled. Each delivery is processed once (ids are kept 30 days in `webhookreceipts`). |
+| `400 VALIDATION_ERROR` / `BAD_REQUEST` | Missing headers, invalid JSON, or a payload without the fields DevTrack needs. The delivery is marked failed and can be redelivered. |
+| `401 INVALID_SIGNATURE` | Missing or wrong signature. Nothing is stored. |
+| `503 WEBHOOK_NOT_CONFIGURED` | The server has no `GITHUB_WEBHOOK_SECRET`. |
+
+Events handled:
+
+| Event | Effect |
+|---|---|
+| `ping` | Answers `pong`. |
+| `installation` | `created` / `unsuspend` / `new_permissions_accepted`: stores the installation (account, `organization: null`) and its repositories. `suspend`, `deleted`: status changes; deleted marks its repositories removed. |
+| `installation_repositories` | Adds repositories / marks removed ones (`removedAt`). |
+| `push` | Stores each commit once per repository (sha, message, author name and GitHub login, branch; **no author email**) and links mentioned tasks. |
+| `pull_request` | Stores the pull request's latest state (open / closed / merged, draft, branches). An event older than the stored copy (GitHub's `updated_at`) does not overwrite it. Links mentioned tasks. |
+| `pull_request_review` | Keeps each reviewer's latest approve / request-changes review. `reviewDecision`: `changes_requested` if anyone requests changes, else `approved` if anyone approved, else `none`. Comment-only reviews change nothing; a dismissed review is removed. |
+
+An installation is ignored until it is **connected** to a DevTrack organization. Until the "Connect GitHub" flow is built, connect it in development with `npm run github:connect -- <installationId> <organization-slug> [--seed]` (run without arguments to list both).
+
+Links are only added, never removed: editing a key out of a pull request title keeps the existing link.
+
+### A task's GitHub activity
+
+| Endpoint | Who | Response |
+|---|---|---|
+| GET `/organizations/:orgId/tasks/:taskId/github` | any member | `200 { "pullRequests": PullRequest[], "commits": Commit[] }`, newest first, at most 50 each. |
+
+```json
+{
+  "pullRequests": [{
+    "id": "…", "repository": "acme/website", "number": 7, "title": "Navbar fixes",
+    "url": "https://github.com/acme/website/pull/7",
+    "state": "open | closed | merged", "draft": false,
+    "reviewDecision": "none | approved | changes_requested",
+    "authorLogin": "arjun", "headRef": "web-1-navbar",
+    "openedAt": "2026-12-29T09:00:00.000Z", "updatedAt": "2026-12-29T12:00:00.000Z"
+  }],
+  "commits": [{
+    "id": "…", "repository": "acme/website", "sha": "abcdef1234567…", "shortSha": "abcdef1",
+    "message": "Fix WEB-1 navbar (first line only)", "url": "https://github.com/…",
+    "authorName": "Arjun Singh", "authorLogin": "arjun", "branch": "main",
+    "committedAt": "2026-12-29T10:00:00.000Z"
+  }]
+}
+```

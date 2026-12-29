@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { getTaskGithubActivity } from '../controllers/github.controller.js';
 import { createComment, deleteComment, listComments, updateComment } from '../controllers/comment.controller.js';
 import {
   createTask,
@@ -55,6 +56,7 @@ const oneTask = Router({ mergeParams: true });
 oneTask.use(loadTask);
 
 oneTask.get('/', asyncHandler(getTask));
+oneTask.get('/github', asyncHandler(getTaskGithubActivity));
 oneTask.patch('/', requireTaskEditor, requireActiveProject, validate({ body: updateTaskSchema }), asyncHandler(updateTask));
 oneTask.post('/move', requireTaskEditor, requireActiveProject, validate({ body: moveTaskSchema }), asyncHandler(moveTask));
 // Creator or manager: checked in the controller (it needs the task).

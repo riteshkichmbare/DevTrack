@@ -6,6 +6,8 @@ import { rateLimit } from 'express-rate-limit';
 import { env } from './config/env.js';
 import apiRouter from './routes/index.js';
 import { errorHandler, notFound } from './middleware/errorHandler.js';
+import { githubWebhook } from './controllers/githubWebhook.controller.js';
+import { asyncHandler } from './utils/asyncHandler.js';
 
 export function createApp() {
   const app = express();
@@ -14,9 +16,10 @@ export function createApp() {
   app.use(helmet());
   app.use(cors({ origin: env.CLIENT_URL, credentials: true }));
 
-  // GitHub webhooks need the RAW body for signature verification,
-  // so mount that route here, BEFORE express.json(), in Month 2:
-  // app.post('/api/v1/webhooks/github', express.raw({ type: 'application/json' }), githubWebhookHandler);
+  // GitHub webhooks need the RAW body for signature verification, so this route comes BEFORE
+  // express.json(). It is also before the /api rate limit: GitHub sends bursts from shared IPs,
+  // and every request must carry a valid signature anyway.
+  app.post('/api/v1/webhooks/github', express.raw({ type: 'application/json', limit: '5mb' }), asyncHandler(githubWebhook));
 
   app.use(express.json({ limit: '1mb' }));
   app.use(cookieParser());
