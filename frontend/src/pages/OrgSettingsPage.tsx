@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FieldError } from '@/components/FieldError';
 import { FormError } from '@/components/FormError';
+import { GithubConnectionCard } from '@/components/GithubConnectionCard';
 import { LeaveOrganizationCard } from '@/components/LeaveOrganizationCard';
 import { useAuth } from '@/hooks/useAuth';
 import { useCurrentOrg } from '@/hooks/useCurrentOrg';
@@ -120,6 +121,8 @@ export function OrgSettingsPage() {
           </dl>
         </CardContent>
       </Card>
+
+      <GithubConnectionCard org={org} />
 
       {user && <LeaveOrganizationCard org={org} userId={user.id} />}
     </div>
