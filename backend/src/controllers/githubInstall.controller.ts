@@ -2,7 +2,8 @@ import { randomBytes } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import { Types } from 'mongoose';
-import { env } from '../config/env.js';
+import type { CookieOptions } from 'express';
+import { env, isProduction } from '../config/env.js';
 import { GithubInstallationModel } from '../models/githubInstallation.model.js';
 import { MembershipModel, hasRoleAtLeast } from '../models/membership.model.js';
 import { RepositoryModel } from '../models/repository.model.js';
@@ -29,6 +30,16 @@ import { logger } from '../utils/logger.js';
 const STATE_AUDIENCE = 'devtrack:github-install';
 const STATE_TTL = '15m';
 
+// The state also goes in a short-lived cookie: when the app is already installed, GitHub sends the
+// browser through its Configure page and may come back without the state in the address.
+const STATE_COOKIE = 'devtrack_github_state';
+const stateCookieOptions: CookieOptions = {
+  httpOnly: true,
+  secure: isProduction,
+  sameSite: isProduction ? 'none' : 'lax', // like the login cookie: sent on the redirect back from GitHub
+  path: '/api/v1/github',
+};
+
 function notConfigured() {
   return new ApiError(503, 'GitHub is not configured on this server', 'GITHUB_NOT_CONFIGURED');
 }
@@ -43,6 +54,7 @@ export async function startGithubInstall(req: Request, res: Response) {
     expiresIn: STATE_TTL,
     algorithm: 'HS256',
   });
+  res.cookie(STATE_COOKIE, state, { ...stateCookieOptions, maxAge: 15 * 60 * 1000 });
   sendSuccess(res, { url: githubApi.installUrl(state) });
 }
 
@@ -106,11 +118,14 @@ async function connectInstallation(installationId: number, orgId: Types.ObjectId
 export async function githubInstallCallback(req: Request, res: Response) {
   const { code, installation_id: installationIdParam, setup_action: setupAction } = req.query;
 
-  // Changing the repository selection later on GitHub also lands here, without our state.
-  // Webhooks keep the repositories in step, so there is nothing to do.
-  if (setupAction === 'update' && !req.query.state) return res.redirect(`${env.CLIENT_URL}/app?github=updated`);
+  const rawState: unknown = req.query.state || req.cookies?.[STATE_COOKIE];
+  res.clearCookie(STATE_COOKIE, stateCookieOptions);
 
-  const state = readState(req.query.state);
+  // Changing the repository selection on GitHub, without starting from DevTrack, also lands here.
+  // Webhooks keep the repositories in step, so there is nothing to do.
+  if (setupAction === 'update' && !rawState) return res.redirect(`${env.CLIENT_URL}/app?github=updated`);
+
+  const state = readState(rawState);
   if (!state) return res.redirect(`${env.CLIENT_URL}/app?github_error=invalid_state`);
 
   const back = (query: string) => res.redirect(`${env.CLIENT_URL}/app/o/${state.orgId}/settings?${query}`);

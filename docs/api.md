@@ -764,7 +764,7 @@ GitHub App settings this needs: **Request user authorization (OAuth) during inst
 
 | Endpoint | Who | Response |
 |---|---|---|
-| POST `/organizations/:orgId/github/install` | owner, admin | `200 { "url" }`: send the browser there. The URL carries a signed `state` (organization, user; 15 minutes). `503 GITHUB_NOT_CONFIGURED` without the settings above. |
+| POST `/organizations/:orgId/github/install` | owner, admin | `200 { "url" }`: send the browser there. The URL carries a signed `state` (organization, user; 15 minutes), also kept in a 15-minute httpOnly cookie because GitHub can come back without it when the app is already installed. `503 GITHUB_NOT_CONFIGURED` without the settings above. |
 | GET `/github/callback` | the browser, sent by GitHub | Redirects to the frontend (see below). |
 | GET `/organizations/:orgId/github` | any member | `200 { "configured", "installations": [{ "installationId", "account": { "id", "login", "type" } \| null, "status", "repositorySelection", "connectedAt" }], "repositories": [{ "id", "installationId", "name", "fullName", "private", "htmlUrl", "defaultBranch" }] }` |
 | DELETE `/organizations/:orgId/github/installations/:installationId` | owner, admin | `200 { "disconnected": true }`. New activity is ignored from then on; saved commits, pull requests and task links stay. `404` if this organization doesn't have that installation. The app stays installed on GitHub. |
@@ -783,7 +783,7 @@ Where the callback sends the browser:
 | `…/settings?github_error=unverified` | No `code`: user authorization during installation is off in the GitHub App. |
 | `…/settings?github_error=github_failed` / `not_configured` | GitHub API error, or the server lost its settings. |
 | `/app?github_error=invalid_state` | Missing, tampered or expired state. |
-| `/app?github=updated` | The repository selection was changed on GitHub (webhooks update the list). |
+| `/app?github=updated` | The repository selection was changed on GitHub without starting from DevTrack (webhooks update the list). |
 
 ### A task's GitHub activity
 

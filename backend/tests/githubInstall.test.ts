@@ -215,6 +215,24 @@ describe('GET /github/callback', () => {
     expect(await GithubInstallationModel.countDocuments()).toBe(0);
   });
 
+  it('connects when the app was already installed and GitHub comes back without the state', async () => {
+    const { owner, org } = await setup();
+    await startInstall(owner.agent, org.id); // also leaves the state in a short-lived cookie
+
+    const res = await callback(owner.agent, { code: 'abc', installation_id: String(INSTALLATION_ID), setup_action: 'update' });
+
+    expect(res.headers.location).toBe(settingsUrl(org.id, 'github=connected'));
+    const installation = await GithubInstallationModel.findOne({ installationId: INSTALLATION_ID });
+    expect(String(installation!.organization)).toBe(org.id);
+  });
+
+  it('does nothing for a repository change made on GitHub without starting from DevTrack', async () => {
+    const { owner } = await setup();
+    const res = await callback(owner.agent, { code: 'abc', installation_id: String(INSTALLATION_ID), setup_action: 'update' });
+    expect(res.headers.location).toBe(`${env.CLIENT_URL}/app?github=updated`);
+    expect(await GithubInstallationModel.countDocuments()).toBe(0);
+  });
+
   it('says "requested" when a GitHub organization admin must approve first', async () => {
     const { owner, org } = await setup();
     const state = await startInstall(owner.agent, org.id);
