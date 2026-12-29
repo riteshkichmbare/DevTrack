@@ -3,7 +3,8 @@
 import { spawn } from 'node:child_process';
 
 const uri = process.env.SEED_MONGODB_URI ?? 'mongodb://127.0.0.1:27017/devtrack_seed';
-console.log(`Using seed database ${uri} (log in as ritesh@devtrack.test / Password123)`);
+const shown = uri.replace(/\/\/[^@/]*@/, '//***@'); // never print the password
+console.log(`Using seed database ${shown} (log in as ritesh@devtrack.test / Password123)`);
 
 const child = spawn('npx', ['tsx', 'watch', '--env-file-if-exists=.env', 'src/server.ts'], {
   stdio: 'inherit',
