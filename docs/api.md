@@ -105,6 +105,26 @@ Other fields (email, password...) are ignored here.
 | 400 | `VALIDATION_ERROR` |
 | 401 | `UNAUTHORIZED` |
 
+### DELETE `/auth/me`
+
+Permanently deletes the logged-in user's account. Body:
+
+```json
+{ "email": "shreya@example.com", "password": "Secret123" }
+```
+
+- `email` must be the account's own email (typed as confirmation, any letter case).
+- `password` is required when the account has one; accounts created with Google that never set a
+  password send only `email`.
+- Wrong email or password: 400 `VALIDATION_ERROR` with `details: [{ path: ["email" | "password"], message }]`.
+- Only owner of an organization that still has other members: 409 `OWNS_ORGANIZATIONS`,
+  `details: { organizations: [{ id, name }] }`. Nothing is deleted; make someone else an owner first.
+- Organizations where the user is the only member are deleted with all their projects, tasks,
+  comments and invitations.
+- In every other organization the user leaves (same as leaving it): removed from projects and as
+  lead, tasks unassigned. Their comments stay and show the author as "Former member".
+- Success: 200 `data: null`, and the auth cookie is cleared. Rate limited like login.
+
 ### POST `/auth/forgot-password`
 
 Body: `{ "email": "ritesh@example.com" }`
@@ -712,6 +732,28 @@ Numbers for the dashboard cards, over the organization's **active** projects. "T
 `assignedToMe` counts **open** tasks only. `byProject` lists every active project (also those without tasks),
 sorted by name, so each card can link to the right board. "Today" for overdue is the UTC day.
 
+
+### GET `/organizations/:orgId/tasks/insights` (any member)
+
+The numbers behind the dashboard charts. Optional `?projectId=` narrows them to one project of this
+organization (archived projects allowed; 404 if not in this organization). Without it: every
+active project. Days are UTC.
+
+```json
+{
+  "insights": {
+    "byStatus": { "backlog": 1, "todo": 3, "in_progress": 2, "in_review": 0, "completed": 5, "blocked": 1 },
+    "openByPriority": { "low": 1, "medium": 3, "high": 2, "urgent": 1 },
+    "projectCompletion": [{ "projectId": "...", "name": "Website", "key": "WEB", "total": 8, "completed": 5 }],
+    "completedByDay": [{ "date": "2026-12-17", "count": 0 }, "... 14 days, oldest first, today last"],
+    "workload": [{ "userId": "...", "name": "Priya Mehta", "avatarUrl": null, "open": 4 }],
+    "unassignedOpen": 2
+  }
+}
+```
+
+- `openByPriority` and `workload` count open tasks only (not completed).
+- `workload` is the 8 people with the most open tasks; people who left show as "Former member".
 ### Extras
 
 | Endpoint | Who | Result |

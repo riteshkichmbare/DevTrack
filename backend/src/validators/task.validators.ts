@@ -100,3 +100,7 @@ export type UpdateTaskInput = z.infer<typeof updateTaskSchema>;
 export type MoveTaskInput = z.infer<typeof moveTaskSchema>;
 export type ListTasksQuery = z.infer<typeof listTasksQuerySchema>;
 export type ListCommentsQuery = z.infer<typeof listCommentsQuerySchema>;
+
+/** GET /tasks/insights: optional ?projectId= narrows the charts to one project. */
+export const insightsQuerySchema = z.object({ projectId: objectId.optional() });
+export type InsightsQuery = z.infer<typeof insightsQuerySchema>;

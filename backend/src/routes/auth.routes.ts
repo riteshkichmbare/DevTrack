@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import {
+  deleteMe,
   forgotPassword,
   googleCallback,
   googleStart,
@@ -16,6 +17,7 @@ import { validate } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { env } from '../config/env.js';
 import {
+  deleteAccountSchema,
   forgotPasswordSchema,
   loginSchema,
   registerSchema,
@@ -43,6 +45,8 @@ router.post('/login', authLimiter, validate({ body: loginSchema }), asyncHandler
 router.post('/logout', logout);
 router.get('/me', requireAuth, asyncHandler(me));
 router.patch('/me', requireAuth, validate({ body: updateProfileSchema }), asyncHandler(updateMe));
+// authLimiter: it checks a password, so it gets the same guessing protection as login.
+router.delete('/me', authLimiter, requireAuth, validate({ body: deleteAccountSchema }), asyncHandler(deleteMe));
 
 router.post('/forgot-password', authLimiter, validate({ body: forgotPasswordSchema }), asyncHandler(forgotPassword));
 router.post('/reset-password', authLimiter, validate({ body: resetPasswordSchema }), asyncHandler(resetPassword));

@@ -42,8 +42,18 @@ export const resetPasswordSchema = z.object({
   password: newPassword,
 });
 
+/**
+ * DELETE /auth/me: the person types their email to confirm, plus their password when the account
+ * has one (accounts created with Google may not).
+ */
+export const deleteAccountSchema = z.object({
+  email,
+  password: z.string().max(72, 'Password must be at most 72 characters').optional(),
+});
+
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
+export type DeleteAccountInput = z.infer<typeof deleteAccountSchema>;

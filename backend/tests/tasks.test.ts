@@ -504,6 +504,61 @@ describe('GET /tasks/summary', () => {
   });
 });
 
+describe('GET /tasks/insights', () => {
+  it('returns status, open-by-priority, per-project completion, a 14-day trend and workload', async () => {
+    const { alice, pat, dev, out, orgUrl, tasks } = await team();
+    await newTask(alice.agent, tasks, { status: 'todo', priority: 'high', assigneeId: dev.id });
+    await newTask(alice.agent, tasks, { status: 'in_progress', priority: 'urgent', assigneeId: dev.id });
+    await newTask(alice.agent, tasks, { status: 'blocked', assigneeId: pat.id });
+    await newTask(alice.agent, tasks, { status: 'backlog', priority: 'low' }); // unassigned
+    await newTask(alice.agent, tasks, { status: 'completed', priority: 'urgent', assigneeId: dev.id }); // today
+    const old = await newTask(alice.agent, tasks, { status: 'completed' });
+    await TaskModel.updateOne({ _id: old.id }, { completedAt: new Date(Date.now() - 30 * 86_400_000) }); // outside the trend
+
+    const empty = (await alice.agent.post(`${orgUrl}/projects`).send({ name: 'Analytics' })).body.data.project;
+    const archived = (await alice.agent.post(`${orgUrl}/projects`).send({ name: 'Zeta Old' })).body.data.project;
+    await newTask(alice.agent, `${orgUrl}/projects/${archived.id}/tasks`, { priority: 'high' });
+    await alice.agent.post(`${orgUrl}/projects/${archived.id}/archive`);
+
+    const res = await out.agent.get(`${orgUrl}/tasks/insights`); // any member may read it
+
+    expect(res.status).toBe(200);
+    const insights = res.body.data.insights;
+    expect(insights.byStatus).toEqual({ backlog: 1, todo: 1, in_progress: 1, in_review: 0, completed: 2, blocked: 1 });
+    expect(insights.openByPriority).toEqual({ low: 1, medium: 1, high: 1, urgent: 1 }); // the completed urgent one is left out
+    expect(insights.projectCompletion).toEqual([
+      { projectId: empty.id, name: 'Analytics', key: 'ANA', total: 0, completed: 0 },
+      expect.objectContaining({ name: 'DevTrack', key: 'DT', total: 6, completed: 2 }),
+    ]); // archived project left out
+    expect(insights.completedByDay).toHaveLength(14);
+    expect(insights.completedByDay.at(-1)).toEqual({ date: new Date().toISOString().slice(0, 10), count: 1 });
+    expect(insights.completedByDay.reduce((n: number, d: { count: number }) => n + d.count, 0)).toBe(1);
+    expect(insights.workload).toEqual([
+      { userId: dev.id, name: 'Dev', avatarUrl: null, open: 2 },
+      { userId: pat.id, name: 'Pat', avatarUrl: null, open: 1 },
+    ]);
+    expect(insights.unassignedOpen).toBe(1);
+  });
+
+  it('narrows to one project with ?projectId= (archived included), 404 for another organization\'s', async () => {
+    const { alice, dev, orgUrl, tasks, project } = await team();
+    await newTask(alice.agent, tasks, { status: 'completed' });
+    const other = (await alice.agent.post(`${orgUrl}/projects`).send({ name: 'Other' })).body.data.project;
+    await newTask(alice.agent, `${orgUrl}/projects/${other.id}/tasks`);
+    await alice.agent.post(`${orgUrl}/projects/${other.id}/archive`);
+
+    const one = await dev.agent.get(`${orgUrl}/tasks/insights?projectId=${other.id}`);
+    expect(one.status).toBe(200);
+    expect(one.body.data.insights.projectCompletion).toEqual([expect.objectContaining({ name: 'Other', total: 1, completed: 0 })]);
+    expect(one.body.data.insights.byStatus.completed).toBe(0);
+
+    const stranger = await signUp(app, 'Stranger');
+    const theirOrg = await createOrg(stranger.agent, 'Elsewhere');
+    expect((await stranger.agent.get(`/api/v1/organizations/${theirOrg.id}/tasks/insights?projectId=${project.id}`)).status).toBe(404);
+    expect((await dev.agent.get(`${orgUrl}/tasks/insights?projectId=nope`)).status).toBe(400);
+  });
+});
+
 describe('cleanup', () => {
   it('removing someone from the project unassigns their tasks there', async () => {
     const { alice, dev, tasks, task, projectUrl } = await team();

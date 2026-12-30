@@ -3,6 +3,10 @@ import type { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import { env } from '../config/env.js';
 import { MembershipModel } from '../models/membership.model.js';
+import { OrganizationModel } from '../models/organization.model.js';
+import { deleteOrganizationAndContent } from '../utils/organizationCleanup.js';
+import { removeUserFromOrganizationProjects } from '../utils/projectMembership.js';
+import { runInTransaction } from '../utils/transaction.js';
 import { UserModel } from '../models/user.model.js';
 import { ApiError } from '../utils/ApiError.js';
 import { sendSuccess } from '../utils/apiResponse.js';
@@ -19,6 +23,7 @@ import { signToken } from '../utils/jwt.js';
 import { logger } from '../utils/logger.js';
 import { mailer } from '../utils/mailer.js';
 import type {
+  DeleteAccountInput,
   ForgotPasswordInput,
   LoginInput,
   RegisterInput,
@@ -117,6 +122,72 @@ export async function updateMe(req: Request, res: Response) {
   await user.save();
 
   sendSuccess(res, { user });
+}
+
+/** A form error the frontend shows under one field (same shape as zod validation errors). */
+function fieldError(field: string, message: string) {
+  return new ApiError(400, message, 'VALIDATION_ERROR', [{ path: [field], message }]);
+}
+
+/**
+ * DELETE /auth/me: permanently delete the logged-in user's account.
+ *
+ * - Organizations where they are the only member are deleted with everything in them.
+ * - If they are the only owner of an organization that still has other members, nothing is
+ *   deleted (409 OWNS_ORGANIZATIONS): they must make someone else an owner first, exactly as
+ *   when leaving it.
+ * - Every other organization: they leave it (taken off projects, tasks unassigned). Their
+ *   comments stay and show as "Former member".
+ */
+export async function deleteMe(req: Request, res: Response) {
+  const { email, password } = res.locals.validated.body as DeleteAccountInput;
+  const user = await UserModel.findById(req.user!._id).select('+passwordHash');
+  if (!user) throw ApiError.unauthorized();
+
+  if (email !== user.email) throw fieldError('email', 'This does not match your account email');
+  if (user.passwordHash) {
+    if (!password) throw fieldError('password', 'Enter your password to confirm');
+    if (!(await bcrypt.compare(password, user.passwordHash))) throw fieldError('password', 'Incorrect password');
+  }
+
+  const memberships = await MembershipModel.find({ user: user._id }).select('organization role');
+  const orgsToDelete: typeof user._id[] = [];
+  const blocking: string[] = [];
+
+  for (const m of memberships) {
+    if (m.role !== 'owner') continue;
+    const otherOwners = await MembershipModel.countDocuments({ organization: m.organization, role: 'owner', user: { $ne: user._id } });
+    if (otherOwners > 0) continue;
+    const otherMembers = await MembershipModel.countDocuments({ organization: m.organization, user: { $ne: user._id } });
+    if (otherMembers === 0) orgsToDelete.push(m.organization);
+    else blocking.push(String(m.organization));
+  }
+
+  if (blocking.length > 0) {
+    const orgs = await OrganizationModel.find({ _id: { $in: blocking } }).select('name').sort({ name: 1 });
+    const names = orgs.map((o) => o.name);
+    throw new ApiError(
+      409,
+      `You are the only owner of ${names.join(', ')}. Make someone else an owner (or remove the other members) before deleting your account.`,
+      'OWNS_ORGANIZATIONS',
+      { organizations: orgs.map((o) => ({ id: String(o._id), name: o.name })) },
+    );
+  }
+
+  const deleting = new Set(orgsToDelete.map(String));
+  await runInTransaction(async (session) => {
+    for (const orgId of orgsToDelete) await deleteOrganizationAndContent(orgId, session);
+    for (const m of memberships) {
+      if (deleting.has(String(m.organization))) continue;
+      await removeUserFromOrganizationProjects(m.organization, user._id, session);
+    }
+    await MembershipModel.deleteMany({ user: user._id }, { session });
+    await UserModel.deleteOne({ _id: user._id }, { session });
+  });
+
+  logger.info(`Account deleted: ${String(user._id)} (${orgsToDelete.length} organization(s) removed)`);
+  clearAuthCookie(res);
+  sendSuccess(res, null);
 }
 
 // --- Forgot / reset password -------------------------------------------------------------

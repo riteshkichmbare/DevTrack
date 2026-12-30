@@ -11,6 +11,7 @@ import {
   moveTask,
   updateTask,
 } from '../controllers/task.controller.js';
+import { getTaskInsights } from '../controllers/insights.controller.js';
 import { requireActiveProject } from '../middleware/loadProject.js';
 import { loadTask, requireTaskEditor } from '../middleware/loadTask.js';
 import { validate } from '../middleware/validate.js';
@@ -19,6 +20,7 @@ import {
   commentBodySchema,
   commentParamsSchema,
   createTaskSchema,
+  insightsQuerySchema,
   listCommentsQuerySchema,
   listTasksQuerySchema,
   moveTaskSchema,
@@ -49,6 +51,7 @@ export const orgTaskRouter = Router({ mergeParams: true });
 
 // Before '/:taskId', so these words are not read as task ids.
 orgTaskRouter.get('/summary', asyncHandler(getTaskSummary));
+orgTaskRouter.get('/insights', validate({ query: insightsQuerySchema }), asyncHandler(getTaskInsights));
 orgTaskRouter.get('/by-key/:taskKey', asyncHandler(getTaskByKey));
 
 /** One task: loadTask finds it only inside this organization and loads its project. */
