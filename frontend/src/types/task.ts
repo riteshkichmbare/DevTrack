@@ -79,3 +79,13 @@ export type TaskInsights = {
   workload: { userId: string; name: string; avatarUrl: string | null; open: number }[];
   unassignedOpen: number;
 };
+
+/** One hit from GET /tasks/search (the Ctrl+K palette). */
+export type TaskSearchResult = {
+  id: string;
+  key: string;
+  title: string;
+  status: TaskStatus;
+  priority: TaskPriority;
+  project: { id: string; key: string; name: string; status: 'active' | 'archived' };
+};

@@ -9,6 +9,7 @@ import {
   getTaskSummary,
   listTasks,
   moveTask,
+  searchTasks,
   updateTask,
 } from '../controllers/task.controller.js';
 import { getTaskInsights } from '../controllers/insights.controller.js';
@@ -24,6 +25,7 @@ import {
   listCommentsQuerySchema,
   listTasksQuerySchema,
   moveTaskSchema,
+  searchTasksQuerySchema,
   updateTaskSchema,
 } from '../validators/task.validators.js';
 
@@ -53,6 +55,7 @@ export const orgTaskRouter = Router({ mergeParams: true });
 orgTaskRouter.get('/summary', asyncHandler(getTaskSummary));
 orgTaskRouter.get('/insights', validate({ query: insightsQuerySchema }), asyncHandler(getTaskInsights));
 orgTaskRouter.get('/by-key/:taskKey', asyncHandler(getTaskByKey));
+orgTaskRouter.get('/search', validate({ query: searchTasksQuerySchema }), asyncHandler(searchTasks));
 
 /** One task: loadTask finds it only inside this organization and loads its project. */
 const oneTask = Router({ mergeParams: true });

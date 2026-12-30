@@ -104,3 +104,10 @@ export type ListCommentsQuery = z.infer<typeof listCommentsQuerySchema>;
 /** GET /tasks/insights: optional ?projectId= narrows the charts to one project. */
 export const insightsQuerySchema = z.object({ projectId: objectId.optional() });
 export type InsightsQuery = z.infer<typeof insightsQuerySchema>;
+
+/** GET /tasks/search: the Ctrl+K palette. q is a title fragment, a key (WEB-12) or a number. */
+export const searchTasksQuerySchema = z.object({
+  q: z.string().trim().min(1).max(100),
+  limit: z.coerce.number().int().min(1).max(20).default(8),
+});
+export type SearchTasksQuery = z.infer<typeof searchTasksQuerySchema>;

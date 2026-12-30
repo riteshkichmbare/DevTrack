@@ -15,6 +15,7 @@ import {
   type CreateTaskInput,
   type ListTasksQuery,
   type MoveTaskInput,
+  type SearchTasksQuery,
   type UpdateTaskInput,
 } from '../validators/task.validators.js';
 import { commentToResponse } from './comment.controller.js';
@@ -442,4 +443,52 @@ export async function getTaskSummary(req: Request, res: Response) {
   );
 
   sendSuccess(res, { summary: { ...total, byProject } });
+}
+
+/**
+ * GET /tasks/search?q=: the Ctrl+K palette, across every project in the organization.
+ * Matches the title, a full key (WEB-12) or a bare number (12). An exact key comes first,
+ * then the most recently updated. Small on purpose: just enough to jump to a task.
+ */
+export async function searchTasks(req: Request, res: Response) {
+  const { q, limit } = res.locals.validated.query as SearchTasksQuery;
+  const organization = req.organization!._id;
+
+  const or: Record<string, unknown>[] = [{ title: { $regex: escapeRegex(q), $options: 'i' } }];
+  let exactKey: string | null = null;
+  const [, projectKey, number] = q.toUpperCase().match(TASK_KEY_PATTERN) ?? [];
+  if (projectKey && number) {
+    exactKey = `${projectKey}-${Number(number)}`;
+    const project = await ProjectModel.findOne({ organization, key: projectKey }).select('_id');
+    if (project) or.push({ project: project._id, number: Number(number) });
+  } else if (/^\d{1,9}$/.test(q)) {
+    or.push({ number: Number(q) });
+  }
+
+  const tasks = await TaskModel.find({ organization, $or: or })
+    .sort({ updatedAt: -1 })
+    .limit(limit)
+    .select('title status priority number project')
+    .lean();
+  const projects = await ProjectModel.find({ _id: { $in: [...new Set(tasks.map((t) => String(t.project)))] } })
+    .select('key name status')
+    .lean();
+  const projectById = new Map(projects.map((p) => [String(p._id), p]));
+
+  const results = tasks.flatMap((t) => {
+    const project = projectById.get(String(t.project));
+    if (!project) return [];
+    return [
+      {
+        id: String(t._id),
+        key: `${project.key}-${t.number}`,
+        title: t.title,
+        status: t.status,
+        priority: t.priority,
+        project: { id: String(project._id), key: project.key, name: project.name, status: project.status },
+      },
+    ];
+  });
+  if (exactKey) results.sort((a, b) => Number(b.key === exactKey) - Number(a.key === exactKey));
+  sendSuccess(res, { tasks: results });
 }

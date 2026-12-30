@@ -13,6 +13,7 @@ export function useProjects(orgId: string, filter: ProjectListFilter) {
   return useQuery({
     queryKey: projectListQueryKey(orgId, filter),
     queryFn: () => projectService.listProjects(orgId, filter),
+    enabled: !!orgId,
   });
 }
 

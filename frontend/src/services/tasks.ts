@@ -1,5 +1,13 @@
 import { api } from './api';
-import type { CreateTaskInput, Task, TaskComment, TaskInsights, TaskSummary, UpdateTaskInput } from '@/types/task';
+import type {
+  CreateTaskInput,
+  Task,
+  TaskComment,
+  TaskInsights,
+  TaskSearchResult,
+  TaskSummary,
+  UpdateTaskInput,
+} from '@/types/task';
 
 const org = (orgId: string) => `/organizations/${encodeURIComponent(orgId)}`;
 const taskPath = (orgId: string, taskId: string) => `${org(orgId)}/tasks/${encodeURIComponent(taskId)}`;
@@ -48,4 +56,11 @@ export async function getTaskInsights(orgId: string, projectId?: string): Promis
   const query = projectId ? `?projectId=${encodeURIComponent(projectId)}` : '';
   const data = await api<{ insights: TaskInsights }>(`${org(orgId)}/tasks/insights${query}`);
   return data.insights;
+}
+
+/** Ctrl+K: tasks across the organization by title, key (WEB-12) or number. */
+export async function searchTasks(orgId: string, q: string, signal?: AbortSignal): Promise<TaskSearchResult[]> {
+  const params = new URLSearchParams({ q });
+  const data = await api<{ tasks: TaskSearchResult[] }>(`${org(orgId)}/tasks/search?${params}`, { signal });
+  return data.tasks;
 }

@@ -9,6 +9,7 @@ import { getLastOrgId } from '@/lib/lastOrg';
 import { LogoWithName } from '@/components/Logo';
 import { UserMenu } from '@/components/UserMenu';
 import { NotificationBell } from '@/components/NotificationBell';
+import { CommandPalette, CommandPaletteButton } from '@/components/CommandPalette';
 import { OrgSwitcher } from '@/components/OrgSwitcher';
 import { useProjects } from '@/hooks/useProjects';
 import { useOrganizations } from '@/hooks/useOrganizations';
@@ -145,12 +146,14 @@ export function AppLayout() {
       </Sheet>
 
       <RouteProgress />
+      <CommandPalette org={currentOrg} />
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-10 flex h-14 items-center justify-between border-b border-border/60 bg-background/85 px-4 backdrop-blur md:justify-end md:px-8">
           <Button variant="ghost" size="icon" className="md:hidden" aria-label="Open menu" onClick={() => setMenuOpen(true)}>
             <Menu />
           </Button>
           <div className="flex items-center gap-2">
+            <CommandPaletteButton />
             <NotificationBell />
             <UserMenu />
           </div>

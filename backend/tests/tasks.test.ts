@@ -108,6 +108,55 @@ describe('task keys', () => {
   });
 });
 
+describe('GET /tasks/search (Ctrl+K)', () => {
+  it('finds tasks across projects by title, key or number, exact key first', async () => {
+    const { alice, out, orgUrl, tasks } = await team();
+    const other = await alice.agent.post(`${orgUrl}/projects`).send({ name: 'Mobile', key: 'MOB' });
+    const mobTasks = `${orgUrl}/projects/${other.body.data.project.id}/tasks`;
+    await newTask(alice.agent, tasks, { title: 'Login page' }); // DT-1
+    await newTask(alice.agent, tasks, { title: 'Fix the 2 login bugs' }); // DT-2
+    await newTask(alice.agent, mobTasks, { title: 'Login screen' }); // MOB-1
+    await newTask(alice.agent, mobTasks, { title: 'Push notifications' }); // MOB-2
+
+    // Any organization member can search, also outside the project.
+    const byTitle = await out.agent.get(`${orgUrl}/tasks/search`).query({ q: 'LOGIN' });
+    expect(byTitle.status).toBe(200);
+    expect(byTitle.body.data.tasks.map((t: TaskJson) => t.key).sort()).toEqual(['DT-1', 'DT-2', 'MOB-1']);
+    expect(byTitle.body.data.tasks.find((t: TaskJson) => t.key === 'MOB-1')).toMatchObject({
+      title: 'Login screen',
+      status: 'todo',
+      project: { key: 'MOB', name: 'Mobile' },
+    });
+
+    const byKey = await out.agent.get(`${orgUrl}/tasks/search`).query({ q: 'mob-2' });
+    expect(byKey.body.data.tasks.map((t: TaskJson) => t.key)).toEqual(['MOB-2']);
+
+    // "2" is DT-2 and MOB-2 by number, and also the title "Fix the 2 login bugs".
+    const byNumber = await out.agent.get(`${orgUrl}/tasks/search`).query({ q: '2' });
+    expect(byNumber.body.data.tasks.map((t: TaskJson) => t.key).sort()).toEqual(['DT-2', 'MOB-2']);
+
+    // Regex characters are plain text.
+    const odd = await out.agent.get(`${orgUrl}/tasks/search`).query({ q: '.*' });
+    expect(odd.body.data.tasks).toEqual([]);
+  });
+
+  it('keeps to the organization, caps the results and rejects an empty query', async () => {
+    const { alice, orgUrl, tasks } = await team();
+    for (let i = 0; i < 12; i++) await newTask(alice.agent, tasks, { title: `Setup step ${i}` });
+
+    const stranger = await signUp(app, 'Stranger');
+    expect((await stranger.agent.get(`${orgUrl}/tasks/search`).query({ q: 'setup' })).status).toBe(404);
+
+    const capped = await alice.agent.get(`${orgUrl}/tasks/search`).query({ q: 'setup' });
+    expect(capped.body.data.tasks).toHaveLength(8);
+    const more = await alice.agent.get(`${orgUrl}/tasks/search`).query({ q: 'setup', limit: 20 });
+    expect(more.body.data.tasks).toHaveLength(12);
+
+    expect((await alice.agent.get(`${orgUrl}/tasks/search`).query({ q: '  ' })).status).toBe(400);
+    expect((await alice.agent.get(`${orgUrl}/tasks/search`).query({ q: 'x', limit: 500 })).status).toBe(400);
+  });
+});
+
 describe('POST /projects/:projectId/tasks', () => {
   it('creates a task with defaults at the bottom of its column', async () => {
     const { dev, tasks } = await team();
