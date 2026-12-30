@@ -26,8 +26,9 @@ export async function updateTask(orgId: string, taskId: string, input: UpdateTas
   return data.task;
 }
 
-export async function deleteTask(orgId: string, taskId: string): Promise<void> {
-  await api(taskPath(orgId, taskId), { method: 'DELETE' });
+/** keepalive lets the request finish while the page is closing (a pending undoable delete). */
+export async function deleteTask(orgId: string, taskId: string, keepalive = false): Promise<void> {
+  await api(taskPath(orgId, taskId), { method: 'DELETE', keepalive });
 }
 
 export async function addComment(orgId: string, taskId: string, body: string): Promise<TaskComment> {

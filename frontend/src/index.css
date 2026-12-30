@@ -650,3 +650,8 @@
     transition: none;
   }
 }
+
+/* Open dialogs and panels switch pointer events off on the page; toasts (Undo) must stay clickable. */
+[data-sonner-toaster] [data-sonner-toast] {
+  pointer-events: auto;
+}

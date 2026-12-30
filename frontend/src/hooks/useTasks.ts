@@ -1,4 +1,8 @@
+import { useCallback } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { getErrorMessage } from '@/lib/errors';
+import { UNDO_MS, undoToast } from '@/lib/undo';
 import * as taskService from '@/services/tasks';
 import type { CreateTaskInput, Task, TaskComment, UpdateTaskInput } from '@/types/task';
 
@@ -130,6 +134,65 @@ export function useDeleteTask(orgId: string, projectId: string) {
       cache.refreshSummary();
     },
   });
+}
+
+/** Deletes that are still waiting out their Undo window, sent at once if the page is closed. */
+const pendingDeletes = new Map<string, () => void>();
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => {
+    for (const flush of [...pendingDeletes.values()]) flush();
+  });
+}
+
+/**
+ * Deletes a task with an Undo toast instead of a confirmation: the task leaves the board at once,
+ * and the server delete is only sent when the toast closes without Undo.
+ */
+export function useDeleteTaskWithUndo(orgId: string, projectId: string) {
+  const cache = useTaskCache(orgId, projectId);
+  return useCallback(
+    (task: Task) => {
+      const { queryClient, listKey } = cache;
+      const restore = () =>
+        queryClient.setQueryData<Task[]>(listKey, (old) => (old && !old.some((t) => t.id === task.id) ? [...old, task] : old));
+      queryClient.setQueryData<Task[]>(listKey, (old) => old?.filter((t) => t.id !== task.id));
+
+      let settled = false;
+      const send = (keepalive = false) => {
+        if (settled) return;
+        settled = true;
+        pendingDeletes.delete(task.id);
+        window.clearTimeout(safety);
+        taskService
+          .deleteTask(orgId, task.id, keepalive)
+          .then(() => {
+            queryClient.removeQueries({ queryKey: taskQueryKey(orgId, task.id) });
+            cache.refreshSummary();
+          })
+          .catch((err: unknown) => {
+            restore();
+            toast.error(`Could not delete ${task.key}: ${getErrorMessage(err)}`);
+          });
+      };
+      // Normally the toast closing sends it; this covers a toast that never reports closing.
+      const safety = window.setTimeout(() => send(), UNDO_MS + 10_000);
+      pendingDeletes.set(task.id, () => send(true));
+
+      undoToast(
+        `${task.key} deleted`,
+        () => {
+          if (settled) return;
+          settled = true;
+          pendingDeletes.delete(task.id);
+          window.clearTimeout(safety);
+          restore();
+          toast.success(`${task.key} is back`);
+        },
+        { onClose: () => send() },
+      );
+    },
+    [cache, orgId],
+  );
 }
 
 export function useAddComment(orgId: string, projectId: string, taskId: string) {

@@ -8,11 +8,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
-import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { TaskGithubActivity } from '@/components/board/TaskGithubActivity';
 import { FormError } from '@/components/FormError';
 import { PersonAvatar } from '@/components/PersonAvatar';
-import { useAddComment, useDeleteTask, useTask, useUpdateTask } from '@/hooks/useTasks';
+import { useAddComment, useDeleteTaskWithUndo, useTask, useUpdateTask } from '@/hooks/useTasks';
+import { undoToast } from '@/lib/undo';
 import { getErrorMessage } from '@/lib/errors';
 import { isOverdue, PRIORITY_LABELS, STATUS_DOT, STATUS_LABELS, timeAgo } from '@/lib/tasks';
 import { cn } from '@/lib/utils';
@@ -39,7 +39,17 @@ type Props = {
 export function TaskDetailsSheet({ orgId, projectId, taskId, boardTask, people, readOnly, onClose }: Props) {
   return (
     <Sheet open={Boolean(taskId)} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-xl" aria-describedby={undefined}>
+      <SheetContent
+        className="w-full gap-0 overflow-y-auto sm:max-w-xl"
+        aria-describedby={undefined}
+        // Clicking a toast (such as Undo) must not close the panel.
+        onPointerDownOutside={(e) => {
+          if ((e.target as HTMLElement | null)?.closest('[data-sonner-toaster]')) e.preventDefault();
+        }}
+        onInteractOutside={(e) => {
+          if ((e.target as HTMLElement | null)?.closest('[data-sonner-toaster]')) e.preventDefault();
+        }}
+      >
         {taskId && (
           <TaskDetails
             key={taskId}
@@ -60,8 +70,7 @@ export function TaskDetailsSheet({ orgId, projectId, taskId, boardTask, people, 
 function TaskDetails({ orgId, projectId, taskId, boardTask, people, readOnly, onClose }: Omit<Props, 'taskId'> & { taskId: string }) {
   const detail = useTask(orgId, taskId);
   const update = useUpdateTask(orgId, projectId);
-  const remove = useDeleteTask(orgId, projectId);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const deleteWithUndo = useDeleteTaskWithUndo(orgId, projectId);
   const task = detail.data?.task ?? boardTask;
 
   if (detail.error instanceof ApiRequestError && detail.error.status === 404) {
@@ -83,8 +92,23 @@ function TaskDetails({ orgId, projectId, taskId, boardTask, people, readOnly, on
     );
   }
 
-  const save = (changes: UpdateTaskInput) =>
-    update.mutate({ taskId: task.id, changes }, { onError: (err) => toast.error(getErrorMessage(err)) });
+  const save = (changes: UpdateTaskInput) => {
+    // A status change can be undone: put the task back in its old column and spot.
+    const undo = changes.status !== undefined && changes.status !== task.status ? { status: task.status, position: task.position } : null;
+    update.mutate(
+      { taskId: task.id, changes },
+      {
+        onError: (err) => toast.error(getErrorMessage(err)),
+        onSuccess: () => {
+          if (undo && changes.status) {
+            undoToast(`${task.key} moved to ${STATUS_LABELS[changes.status]}`, () =>
+              update.mutate({ taskId: task.id, changes: undo }, { onError: (err) => toast.error(getErrorMessage(err)) }),
+            );
+          }
+        },
+      },
+    );
+  };
 
   return (
     <>
@@ -176,7 +200,14 @@ function TaskDetails({ orgId, projectId, taskId, boardTask, people, readOnly, on
             <span>Updated {timeAgo(task.updatedAt)}</span>
           </div>
           {task.canDelete && !readOnly && (
-            <Button variant="destructive" size="sm" onClick={() => setConfirmDelete(true)}>
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={() => {
+                onClose();
+                deleteWithUndo(task);
+              }}
+            >
               <Trash2 />
               Delete task
             </Button>
@@ -184,20 +215,6 @@ function TaskDetails({ orgId, projectId, taskId, boardTask, people, readOnly, on
         </footer>
       </div>
 
-      <ConfirmDialog
-        open={confirmDelete}
-        onOpenChange={setConfirmDelete}
-        title={`Delete ${task.key}?`}
-        description="The task and its comments will be deleted. This cannot be undone."
-        confirmLabel="Delete task"
-        pendingLabel="Deleting…"
-        destructive
-        onConfirm={async () => {
-          await remove.mutateAsync(task.id);
-          toast.success(`${task.key} deleted`);
-          onClose();
-        }}
-      />
     </>
   );
 }

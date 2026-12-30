@@ -36,6 +36,7 @@ import { useProject } from '@/hooks/useProjects';
 import { useProjectTasks, useUpdateTask } from '@/hooks/useTasks';
 import { hasFilters, matchesFilters, readFilters, withFilter, withoutFilters } from '@/lib/boardFilters';
 import { getErrorMessage } from '@/lib/errors';
+import { undoToast } from '@/lib/undo';
 import { byPosition, positionBetween, STATUS_LABELS } from '@/lib/tasks';
 import { ApiRequestError } from '@/services/api';
 import type { ProjectPerson } from '@/types/project';
@@ -257,6 +258,15 @@ export function BoardPage() {
           waitingForCache.current = false;
           setDragColumns(null);
           toast.error(`Could not move ${task.key}: ${getErrorMessage(err)}`);
+        },
+        onSuccess: () => {
+          if (to === task.status) return; // reordering inside a column needs no undo
+          undoToast(`${task.key} moved to ${STATUS_LABELS[to]}`, () =>
+            updateTask.mutate(
+              { taskId, changes: { status: task.status, position: task.position } },
+              { onError: (err) => toast.error(`Could not undo: ${getErrorMessage(err)}`) },
+            ),
+          );
         },
       },
     );
