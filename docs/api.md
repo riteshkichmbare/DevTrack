@@ -848,3 +848,14 @@ Nobody is notified about their own action. A notification or email failure never
 ### Email delivery
 
 `BREVO_API_KEY` set: emails go through Brevo's web API (needed on Render's free tier, which blocks SMTP ports 465 and 587). Otherwise `SMTP_HOST` set: SMTP (e.g. Brevo `smtp-relay.brevo.com:587`). Neither: the email is printed to the backend console. The sender is `EMAIL_FROM`, which must be an address verified in Brevo.
+
+## Announcements
+
+| Endpoint | Who | Notes |
+|---|---|---|
+| POST `/organizations/:orgId/announcements` | owner, admin | To everyone in the organization except the sender. |
+| POST `/organizations/:orgId/projects/:projectId/announcements` | owner, admin, the project manager who leads it | To the project's members except the sender. `409 PROJECT_ARCHIVED` on an archived project. |
+
+Body `{ "subject": "…" (1–150), "body": "…" (1–5000) }` (trimmed; unknown keys: `400`). Response `201 { "announcement": { "id", "subject", "recipientCount" } }`. At most 5 per sender per hour: `429 TOO_MANY_ANNOUNCEMENTS`.
+
+Each recipient gets an `announcement` notification ("Priya Mehta announced to Website: Release moved", with the start of the message; it opens the project or the dashboard) and an email with the whole message, unless they turned off **Announcements** (`email.announcements`, on by default). The email's subject is `[<organization or project>] <subject>`, its sender shows as "<name> via DevTrack" from the `EMAIL_FROM` address, and replies go to the sender (Reply-To).

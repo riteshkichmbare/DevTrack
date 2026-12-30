@@ -5,7 +5,8 @@ export type NotificationType =
   | 'pr_merged'
   | 'pr_changes_requested'
   | 'invited_to_org'
-  | 'added_to_project';
+  | 'added_to_project'
+  | 'announcement';
 
 export interface AppNotification {
   id: string;
@@ -34,4 +35,5 @@ export type EmailPreferences = {
   statusChanges: boolean;
   pullRequests: boolean;
   projectAdded: boolean;
+  announcements: boolean;
 };

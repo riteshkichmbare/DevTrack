@@ -1,11 +1,13 @@
+import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Archive, ArrowLeft, Crown, FolderKanban, FolderX } from 'lucide-react';
+import { Archive, ArrowLeft, Crown, FolderKanban, FolderX, Megaphone } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { FormError } from '@/components/FormError';
 import { FullPageLoader } from '@/components/FullPageLoader';
 import { PersonAvatar } from '@/components/PersonAvatar';
+import { SendAnnouncementDialog } from '@/components/SendAnnouncementDialog';
 import { ProjectMembersPanel } from '@/components/projects/ProjectMembersPanel';
 import { ProjectSettingsCard } from '@/components/projects/ProjectSettingsCard';
 import { useCurrentOrg } from '@/hooks/useCurrentOrg';
@@ -20,6 +22,7 @@ export function ProjectDetailPage() {
   const { org, orgId } = useCurrentOrg();
   const { projectId } = useParams<{ projectId: string }>();
   const { data: project, isLoading, error } = useProject(orgId!, projectId);
+  const [announceOpen, setAnnounceOpen] = useState(false);
   const backLink = `/app/o/${orgId}/projects`;
 
   if (!org || isLoading) return <FullPageLoader />;
@@ -66,12 +69,20 @@ export function ProjectDetailPage() {
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-3xl font-bold tracking-tight">{project.name}</h1>
-          <Button asChild>
-            <Link to={`/app/o/${orgId}/projects/${project.id}/board`}>
-              <FolderKanban />
-              Open board
-            </Link>
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {project.canManage && !archived && (
+              <Button variant="outline" onClick={() => setAnnounceOpen(true)}>
+                <Megaphone />
+                Send announcement
+              </Button>
+            )}
+            <Button asChild>
+              <Link to={`/app/o/${orgId}/projects/${project.id}/board`}>
+                <FolderKanban />
+                Open board
+              </Link>
+            </Button>
+          </div>
         </div>
         {project.description && <p className="max-w-3xl whitespace-pre-line text-muted-foreground">{project.description}</p>}
       </div>
@@ -129,6 +140,13 @@ export function ProjectDetailPage() {
           </CardContent>
         </Card>
       </div>
+      <SendAnnouncementDialog
+        orgId={orgId!}
+        projectId={project.id}
+        audience={`the ${project.name} team`}
+        open={announceOpen}
+        onOpenChange={setAnnounceOpen}
+      />
     </div>
   );
 }

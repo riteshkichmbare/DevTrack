@@ -13,6 +13,7 @@ const OPTIONS: { key: keyof EmailPreferences; label: string; hint: string }[] = 
   { key: 'statusChanges', label: 'Status changes', hint: 'Someone moves a task you are assigned to.' },
   { key: 'pullRequests', label: 'Pull requests', hint: 'A pull request for your task is merged or gets changes requested.' },
   { key: 'projectAdded', label: 'Added to a project', hint: 'Someone adds you to a project.' },
+  { key: 'announcements', label: 'Announcements', hint: 'An owner, admin or project lead sends an announcement to your organization or project.' },
 ];
 
 /** Profile settings: which notifications also come by email. Saved as soon as a box changes. */
