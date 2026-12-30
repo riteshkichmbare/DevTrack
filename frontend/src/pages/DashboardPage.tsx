@@ -10,6 +10,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
+import { DashboardInsights } from '@/components/charts/DashboardInsights';
 import { useAuth } from '@/hooks/useAuth';
 import { useCurrentOrg } from '@/hooks/useCurrentOrg';
 import { useTaskSummary } from '@/hooks/useTasks';
@@ -27,13 +28,15 @@ type CardDef = {
   /** Shown under the number when it is 0. */
   emptyText: string;
   alert?: boolean;
+  /** Icon chip colours. */
+  tone: string;
 };
 
 const CARDS: CardDef[] = [
-  { metric: 'open', label: 'Open tasks', icon: ListTodo, view: 'open', emptyText: 'Nothing open right now' },
-  { metric: 'overdue', label: 'Overdue', icon: AlarmClock, view: 'overdue', emptyText: 'Nothing overdue', alert: true },
-  { metric: 'assignedToMe', label: 'Assigned to me', icon: UserRoundCheck, view: 'open', mine: true, emptyText: 'Nothing assigned to you' },
-  { metric: 'completedThisWeek', label: 'Completed this week', icon: CircleCheckBig, view: 'done-week', emptyText: 'Nothing completed yet this week' },
+  { metric: 'open', label: 'Open tasks', icon: ListTodo, view: 'open', emptyText: 'Nothing open right now', tone: 'bg-primary-soft text-primary' },
+  { metric: 'overdue', label: 'Overdue', icon: AlarmClock, view: 'overdue', emptyText: 'Nothing overdue', alert: true, tone: 'bg-rose-50 text-rose-600 dark:bg-rose-400/10 dark:text-rose-300' },
+  { metric: 'assignedToMe', label: 'Assigned to me', icon: UserRoundCheck, view: 'open', mine: true, emptyText: 'Nothing assigned to you', tone: 'bg-amber-50 text-amber-600 dark:bg-amber-400/10 dark:text-amber-300' },
+  { metric: 'completedThisWeek', label: 'Completed this week', icon: CircleCheckBig, view: 'done-week', emptyText: 'Nothing completed yet this week', tone: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-400/10 dark:text-emerald-300' },
 ];
 
 export function DashboardPage() {
@@ -45,7 +48,7 @@ export function DashboardPage() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-2xl font-bold">{firstName ? `Hi, ${firstName}` : 'Dashboard'}</h1>
+        <h1 className="text-3xl font-bold md:text-4xl">{firstName ? `Hi, ${firstName}` : 'Dashboard'}</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Here's what needs your attention{org ? ` in ${org.name}` : ''}.
         </p>
@@ -67,6 +70,8 @@ export function DashboardPage() {
           ))}
         </div>
       )}
+
+      {summary.data && summary.data.byProject.length > 0 && <DashboardInsights orgId={orgId!} />}
 
       {summary.data && summary.data.byProject.length === 0 && (
         <Card>
@@ -93,11 +98,13 @@ function SummaryCard({ card, orgId, summary }: { card: CardDef; orgId: string; s
   const highlight = card.alert && Boolean(value);
 
   const body = (
-    <Card className={cn('h-full gap-2 transition-colors', projects.length > 0 && 'group-hover:bg-accent/60')}>
+    <Card className={cn('h-full gap-3 transition-[box-shadow,border-color]', projects.length > 0 && 'group-hover:ring-primary/30')}>
       <CardHeader>
         <CardTitle className="flex items-center justify-between text-sm font-medium text-muted-foreground">
           {card.label}
-          <Icon className={cn('size-4', highlight && 'text-red-600 dark:text-red-400')} aria-hidden />
+          <span className={cn('grid size-9 place-items-center rounded-xl', card.tone)}>
+            <Icon className="size-[1.1rem]" aria-hidden />
+          </span>
         </CardTitle>
       </CardHeader>
       <CardContent>
@@ -105,7 +112,7 @@ function SummaryCard({ card, orgId, summary }: { card: CardDef; orgId: string; s
           <Skeleton className="h-8 w-12" />
         ) : (
           <>
-            <p className={cn('text-3xl font-semibold tabular-nums', highlight && 'text-red-600 dark:text-red-400')}>{value}</p>
+            <p className={cn('text-4xl font-bold tabular-nums', highlight && 'text-rose-600 dark:text-rose-400')}>{value}</p>
             <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
               {value === 0
                 ? card.emptyText

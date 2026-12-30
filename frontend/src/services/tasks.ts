@@ -1,5 +1,5 @@
 import { api } from './api';
-import type { CreateTaskInput, Task, TaskComment, TaskSummary, UpdateTaskInput } from '@/types/task';
+import type { CreateTaskInput, Task, TaskComment, TaskInsights, TaskSummary, UpdateTaskInput } from '@/types/task';
 
 const org = (orgId: string) => `/organizations/${encodeURIComponent(orgId)}`;
 const taskPath = (orgId: string, taskId: string) => `${org(orgId)}/tasks/${encodeURIComponent(taskId)}`;
@@ -41,4 +41,10 @@ export async function addComment(orgId: string, taskId: string, body: string): P
 export async function getTaskSummary(orgId: string): Promise<TaskSummary> {
   const data = await api<{ summary: TaskSummary }>(`${org(orgId)}/tasks/summary`);
   return data.summary;
+}
+
+export async function getTaskInsights(orgId: string, projectId?: string): Promise<TaskInsights> {
+  const query = projectId ? `?projectId=${encodeURIComponent(projectId)}` : '';
+  const data = await api<{ insights: TaskInsights }>(`${org(orgId)}/tasks/insights${query}`);
+  return data.insights;
 }

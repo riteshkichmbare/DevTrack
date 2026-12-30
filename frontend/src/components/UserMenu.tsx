@@ -1,5 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { LogOut, Settings } from 'lucide-react';
+import { LogOut, Palette, UserRound } from 'lucide-react';
 import { toast } from 'sonner';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { initials } from '@/lib/initials';
@@ -32,7 +32,7 @@ export function UserMenu() {
       <DropdownMenuTrigger className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label="Open user menu">
         <Avatar>
           {user.avatarUrl && <AvatarImage src={user.avatarUrl} alt="" />}
-          <AvatarFallback>{initials(user.name)}</AvatarFallback>
+          <AvatarFallback className="bg-primary-soft font-semibold text-accent-foreground">{initials(user.name)}</AvatarFallback>
         </Avatar>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
@@ -43,8 +43,14 @@ export function UserMenu() {
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
           <Link to="/app/settings/profile">
-            <Settings />
-            Profile settings
+            <UserRound />
+            My profile
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link to="/app/settings/profile?tab=personalization">
+            <Palette />
+            Personalization
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={handleLogout} disabled={logoutMutation.isPending}>

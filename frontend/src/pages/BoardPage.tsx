@@ -19,7 +19,7 @@ import {
   type DragStartEvent,
 } from '@dnd-kit/core';
 import { arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
-import { Archive, ArrowLeft, FolderX, ListTodo, SearchX } from 'lucide-react';
+import { Archive, ArrowLeft, FolderX, ListTodo, Plus, SearchX, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -280,18 +280,20 @@ export function BoardPage() {
 
   return (
     <div className="-m-4 flex h-[calc(100dvh-3.5rem)] flex-col md:-m-8">
-      <div className="flex flex-col gap-3 border-b bg-background px-4 py-4 md:px-8">
+      <div className="flex flex-col gap-4 px-4 pt-5 pb-1 md:px-8 md:pt-7">
         <Link
           to={`/app/o/${orgId}/projects/${project.id}`}
-          className="flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+          className="flex w-fit items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground"
         >
-          <ArrowLeft className="size-4" /> {project.name}
+          <ArrowLeft className="size-4" /> Project overview
         </Link>
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-bold">Board</h1>
-          <Badge variant="secondary" className="font-mono">
-            {project.key}
-          </Badge>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <h1 className="truncate text-3xl font-bold md:text-4xl">{project.name}</h1>
+            <Badge variant="secondary" className="tabular-nums">
+              {project.key}
+            </Badge>
+          </div>
           {archived && (
             <Badge variant="outline" className="gap-1">
               <Archive className="size-3" /> Archived: read-only
@@ -300,6 +302,14 @@ export function BoardPage() {
           {!archived && !canEdit && (
             <span className="text-sm text-muted-foreground">Only project members can change tasks.</span>
           )}
+          <div className="ml-auto flex items-center gap-4">
+            <MemberCount count={people.length} />
+            {canEdit && (
+              <Button size="lg" onClick={() => setQuickAddColumn('todo')}>
+                <Plus /> Add task
+              </Button>
+            )}
+          </div>
         </div>
         <BoardFilters people={people} labels={allLabels} />
       </div>
@@ -316,7 +326,7 @@ export function BoardPage() {
       ) : (
         <>
           {noTasksAtAll && (
-            <div className="mx-4 mt-4 md:mx-8 flex flex-wrap items-center gap-3 rounded-xl border border-dashed bg-background p-4">
+            <div className="mx-4 mt-4 md:mx-8 flex flex-wrap items-center gap-3 rounded-2xl border border-dashed bg-card p-4">
               <ListTodo className="size-8 text-muted-foreground" aria-hidden />
               <div className="flex-1">
                 <p className="font-medium">No tasks yet</p>
@@ -328,7 +338,7 @@ export function BoardPage() {
             </div>
           )}
           {nothingMatches && (
-            <div className="mx-4 mt-4 md:mx-8 flex items-center gap-3 rounded-xl border border-dashed bg-background p-4">
+            <div className="mx-4 mt-4 md:mx-8 flex items-center gap-3 rounded-2xl border border-dashed bg-card p-4">
               <SearchX className="size-6 text-muted-foreground" aria-hidden />
               <p className="flex-1 text-sm">No tasks match these filters.</p>
               <Button variant="outline" size="sm" onClick={() => setParams((p) => withoutFilters(p), { replace: true })}>
@@ -387,11 +397,22 @@ export function BoardPage() {
   );
 }
 
+/** How many people work on this board. */
+function MemberCount({ count }: { count: number }) {
+  if (count === 0) return null;
+  return (
+    <span className="flex items-center gap-1.5 rounded-full border bg-card px-3 py-1.5 text-sm font-medium text-muted-foreground">
+      <Users className="size-4" aria-hidden />
+      {count} {count === 1 ? 'member' : 'members'}
+    </span>
+  );
+}
+
 function ColumnsSkeleton() {
   return (
     <div className="flex gap-4 overflow-hidden px-4 py-4 md:px-8" role="status" aria-label="Loading tasks">
       {TASK_STATUSES.map((s) => (
-        <div key={s} className="flex w-72 shrink-0 flex-col gap-2 rounded-xl bg-muted/70 p-3">
+        <div key={s} className="flex w-72 shrink-0 flex-col gap-2.5 rounded-3xl bg-column p-3">
           <Skeleton className="h-5 w-24" />
           <Skeleton className="h-20 w-full" />
           <Skeleton className="h-20 w-full" />

@@ -58,6 +58,20 @@ export function useLogout() {
   });
 }
 
+/** Deletes the account; afterwards everything is cleared exactly as after logging out. */
+export function useDeleteAccount() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: authService.deleteAccount,
+    onSuccess: () => {
+      markLoggedOutOnPurpose();
+      queryClient.setQueryData(AUTH_QUERY_KEY, null);
+      queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'auth' });
+      clearLastOrgId();
+    },
+  });
+}
+
 export function useUpdateProfile() {
   const queryClient = useQueryClient();
   return useMutation({

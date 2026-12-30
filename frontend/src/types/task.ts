@@ -66,3 +66,16 @@ export type TaskSummaryCounts = {
 export type TaskSummary = TaskSummaryCounts & {
   byProject: (TaskSummaryCounts & { projectId: string; name: string; key: string })[];
 };
+
+/** GET /tasks/insights: numbers behind the dashboard and project charts (docs/api.md). */
+export type TaskInsights = {
+  byStatus: Record<TaskStatus, number>;
+  /** Open tasks only. */
+  openByPriority: Record<TaskPriority, number>;
+  projectCompletion: { projectId: string; name: string; key: string; total: number; completed: number }[];
+  /** 14 UTC days, oldest first, today last. */
+  completedByDay: { date: string; count: number }[];
+  /** Open tasks per person, most first (top 8). */
+  workload: { userId: string; name: string; avatarUrl: string | null; open: number }[];
+  unassignedOpen: number;
+};

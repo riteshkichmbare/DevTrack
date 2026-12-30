@@ -7,6 +7,8 @@ const tasksRoot = (orgId: string) => ['organizations', orgId, 'tasks'] as const;
 export const projectTasksQueryKey = (orgId: string, projectId: string) => [...tasksRoot(orgId), 'project', projectId] as const;
 export const taskQueryKey = (orgId: string, taskId: string) => [...tasksRoot(orgId), 'detail', taskId] as const;
 export const taskSummaryQueryKey = (orgId: string) => [...tasksRoot(orgId), 'summary'] as const;
+export const taskInsightsQueryKey = (orgId: string, projectId?: string) =>
+  [...tasksRoot(orgId), 'insights', projectId ?? 'all'] as const;
 
 type TaskDetail = { task: Task; comments: TaskComment[] };
 
@@ -29,6 +31,14 @@ export function useTask(orgId: string, taskId: string | null) {
   });
 }
 
+/** Chart numbers for the whole organization, or one project. */
+export function useTaskInsights(orgId: string, projectId?: string) {
+  return useQuery({
+    queryKey: taskInsightsQueryKey(orgId, projectId),
+    queryFn: () => taskService.getTaskInsights(orgId, projectId),
+  });
+}
+
 export function useTaskSummary(orgId: string) {
   return useQuery({ queryKey: taskSummaryQueryKey(orgId), queryFn: () => taskService.getTaskSummary(orgId) });
 }
@@ -48,6 +58,7 @@ function useTaskCache(orgId: string, projectId: string) {
     },
     refreshSummary() {
       void queryClient.invalidateQueries({ queryKey: taskSummaryQueryKey(orgId) });
+      void queryClient.invalidateQueries({ queryKey: [...tasksRoot(orgId), 'insights'] });
     },
   };
 }

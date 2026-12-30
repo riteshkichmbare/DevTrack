@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { FormError } from '@/components/FormError';
 import { FullPageLoader } from '@/components/FullPageLoader';
 import { PersonAvatar } from '@/components/PersonAvatar';
+import { ProjectInsights } from '@/components/charts/ProjectInsights';
 import { ProjectMembersPanel } from '@/components/projects/ProjectMembersPanel';
 import { ProjectSettingsCard } from '@/components/projects/ProjectSettingsCard';
 import { useCurrentOrg } from '@/hooks/useCurrentOrg';
@@ -83,6 +84,8 @@ export function ProjectDetailPage() {
           is read-only.
         </div>
       )}
+
+      <ProjectInsights orgId={orgId!} projectId={project.id} />
 
       <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
         <div className="flex flex-col gap-6">

@@ -6,6 +6,7 @@ import { router } from './router';
 import { Toaster } from '@/components/ui/sonner';
 import { AUTH_QUERY_KEY } from '@/hooks/useAuth';
 import { hideSplashWhenReady } from '@/lib/splash';
+import { initTheme } from '@/lib/theme';
 import { getMe } from '@/services/auth';
 import './index.css';
 
@@ -25,6 +26,7 @@ async function enableMocking() {
   console.info('[DevTrack] Mock task API enabled. Reset with __devtrackMocks.reset()');
 }
 
+initTheme();
 await enableMocking();
 
 // Start the "who is logged in?" check while the splash is showing. useAuth() reads the

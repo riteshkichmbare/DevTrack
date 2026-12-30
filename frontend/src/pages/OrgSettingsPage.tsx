@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Loader2 } from 'lucide-react';
@@ -62,8 +63,14 @@ export function OrgSettingsPage() {
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-6">
       <div>
-        <h1 className="text-2xl font-bold">Organization settings</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Details for {org.name}.</p>
+        <h1 className="text-3xl font-bold">Organization settings</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Details for {org.name}. Your own name, theme and password are in{' '}
+          <Link to="/app/settings/profile" className="font-medium text-primary hover:underline">
+            My profile
+          </Link>
+          .
+        </p>
       </div>
 
       <Card>

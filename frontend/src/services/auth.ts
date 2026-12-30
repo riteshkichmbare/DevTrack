@@ -51,3 +51,8 @@ export async function updateProfile(input: { name: string }): Promise<User> {
   const data = await api<UserResponse>('/auth/me', { method: 'PATCH', body: JSON.stringify(input) });
   return data.user;
 }
+
+/** Permanently deletes the logged-in account (see docs/api.md, DELETE /auth/me). */
+export async function deleteAccount(input: { email: string; password?: string }): Promise<void> {
+  await api<null>('/auth/me', { method: 'DELETE', body: JSON.stringify(input) });
+}

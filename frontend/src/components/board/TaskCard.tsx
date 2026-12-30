@@ -4,6 +4,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { CalendarDays, MessageSquare } from 'lucide-react';
 import { PersonAvatar } from '@/components/PersonAvatar';
 import { cn } from '@/lib/utils';
+import { labelTone } from '@/lib/colors';
 import { formatDueDate, isOverdue, PRIORITY_BADGE, PRIORITY_LABELS } from '@/lib/tasks';
 import type { Task } from '@/types/task';
 
@@ -17,30 +18,29 @@ export function TaskCardBody({ task, dragging = false }: { task: Task; dragging?
   return (
     <div
       className={cn(
-        'flex flex-col gap-2 rounded-lg border bg-background p-3 text-left shadow-xs transition-shadow',
-        dragging && 'shadow-lg ring-2 ring-ring/40', // no rotation: it skews the measured box and confuses keyboard moves
+        'flex flex-col gap-2.5 rounded-2xl border border-transparent bg-card p-3.5 text-left shadow-card transition-[box-shadow,border-color] hover:border-primary/25',
+        dragging && 'shadow-xl ring-2 ring-primary/40', // no rotation: it skews the measured box and confuses keyboard moves
       )}
     >
-      <div className="flex items-center justify-between gap-2">
-        <span className="font-mono text-xs text-muted-foreground">{task.key}</span>
-        <span className={cn('rounded px-1.5 py-0.5 text-[11px] font-medium', PRIORITY_BADGE[task.priority])}>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-semibold', PRIORITY_BADGE[task.priority])}>
           {PRIORITY_LABELS[task.priority]}
         </span>
+        {task.labels.slice(0, MAX_LABELS).map((label) => (
+          <span key={label} className={cn('max-w-32 truncate rounded-full px-2 py-0.5 text-[11px] font-medium', labelTone(label))}>
+            {label}
+          </span>
+        ))}
+        {extraLabels > 0 && <span className="text-[11px] font-medium text-muted-foreground">+{extraLabels}</span>}
       </div>
-      <p className="line-clamp-3 text-sm font-medium break-words">{task.title}</p>
-      {task.labels.length > 0 && (
-        <div className="flex flex-wrap gap-1">
-          {task.labels.slice(0, MAX_LABELS).map((label) => (
-            <span key={label} className="max-w-full truncate rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
-              {label}
-            </span>
-          ))}
-          {extraLabels > 0 && <span className="text-[11px] text-muted-foreground">+{extraLabels}</span>}
-        </div>
-      )}
-      <div className="flex items-center gap-3 text-xs text-muted-foreground">
+      <div className="flex flex-col gap-1">
+        <p className="line-clamp-3 text-[0.9rem] leading-snug font-semibold break-words">{task.title}</p>
+        {task.description && <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">{task.description}</p>}
+      </div>
+      <div className="flex items-center gap-3 border-t border-border/70 pt-2.5 text-xs text-muted-foreground">
+        <span className="font-medium tabular-nums">{task.key}</span>
         {task.dueDate && (
-          <span className={cn('flex items-center gap-1', overdue && 'font-medium text-red-600 dark:text-red-400')}>
+          <span className={cn('flex items-center gap-1', overdue && 'font-semibold text-rose-600 dark:text-rose-400')}>
             <CalendarDays className="size-3.5" aria-hidden />
             <span>
               {overdue && <span className="sr-only">Overdue, due </span>}
@@ -92,7 +92,7 @@ export function SortableTaskCard({ task, disabled, onOpen }: Props) {
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       className={cn(
-        'cursor-pointer touch-manipulation rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+        'cursor-pointer touch-manipulation rounded-2xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
         !disabled && 'active:cursor-grabbing',
         isDragging && 'opacity-40',
       )}

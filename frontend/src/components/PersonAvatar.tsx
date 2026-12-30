@@ -1,4 +1,6 @@
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { labelTone } from '@/lib/colors';
+import { cn } from '@/lib/utils';
 
 function initials(name: string) {
   return name
@@ -16,12 +18,12 @@ type Props = {
   className?: string;
 };
 
-/** A user's picture, or their initials when they have none. */
+/** A user's picture, or their initials on a soft tint of their own when they have none. */
 export function PersonAvatar({ name, avatarUrl, size = 'default', className }: Props) {
   return (
     <Avatar size={size} className={className} title={name}>
       {avatarUrl && <AvatarImage src={avatarUrl} alt="" />}
-      <AvatarFallback>{initials(name)}</AvatarFallback>
+      <AvatarFallback className={cn('font-semibold', labelTone(name))}>{initials(name)}</AvatarFallback>
     </Avatar>
   );
 }

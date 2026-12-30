@@ -9,14 +9,31 @@ export const STATUS_LABELS: Record<TaskStatus, string> = {
   blocked: 'Blocked',
 };
 
-/** Small coloured dot shown next to each column title. */
+/** Small coloured dot shown next to each column title (same colours as the charts). */
 export const STATUS_DOT: Record<TaskStatus, string> = {
-  backlog: 'bg-zinc-400',
-  todo: 'bg-sky-500',
-  in_progress: 'bg-amber-500',
-  in_review: 'bg-violet-500',
-  completed: 'bg-emerald-500',
-  blocked: 'bg-red-500',
+  backlog: 'bg-(--status-backlog)',
+  todo: 'bg-(--status-todo)',
+  in_progress: 'bg-(--status-in_progress)',
+  in_review: 'bg-(--status-in_review)',
+  completed: 'bg-(--status-completed)',
+  blocked: 'bg-(--status-blocked)',
+};
+
+/** CSS colour of each status, for charts (light and dark values live in index.css). */
+export const STATUS_COLOR: Record<TaskStatus, string> = {
+  backlog: 'var(--status-backlog)',
+  todo: 'var(--status-todo)',
+  in_progress: 'var(--status-in_progress)',
+  in_review: 'var(--status-in_review)',
+  completed: 'var(--status-completed)',
+  blocked: 'var(--status-blocked)',
+};
+
+export const PRIORITY_COLOR: Record<TaskPriority, string> = {
+  low: 'var(--priority-low)',
+  medium: 'var(--priority-medium)',
+  high: 'var(--priority-high)',
+  urgent: 'var(--priority-urgent)',
 };
 
 export const PRIORITY_LABELS: Record<TaskPriority, string> = {
@@ -26,11 +43,12 @@ export const PRIORITY_LABELS: Record<TaskPriority, string> = {
   urgent: 'Urgent',
 };
 
+/** Soft pill colours: calm for low, warmer as it gets more pressing. */
 export const PRIORITY_BADGE: Record<TaskPriority, string> = {
-  low: 'bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300',
-  medium: 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300',
-  high: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300',
-  urgent: 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300',
+  low: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300',
+  medium: 'bg-amber-50 text-amber-700 dark:bg-amber-400/10 dark:text-amber-300',
+  high: 'bg-orange-50 text-orange-700 dark:bg-orange-400/10 dark:text-orange-300',
+  urgent: 'bg-rose-50 text-rose-700 dark:bg-rose-400/15 dark:text-rose-300',
 };
 
 /** Today as "YYYY-MM-DD" in the user's own time zone (due dates are calendar days). */
