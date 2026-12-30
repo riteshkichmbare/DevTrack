@@ -17,6 +17,15 @@
           if (dark) root.classList.add('dark');
           if (saved.accent) root.setAttribute('data-accent', saved.accent);
         } catch (e) {}
+        // After the first visit in this tab, keep the splash hidden on reload and only fade it in
+        // if loading takes longer than 400 ms (SLOW_LOAD_MS in src/lib/splash.ts).
+        try {
+          if (sessionStorage.getItem('devtrack:splash-seen') === '1') {
+            var html = document.documentElement;
+            html.classList.add('splash-wait');
+            setTimeout(function () { html.classList.remove('splash-wait'); }, 400);
+          }
+        } catch (e) {}
       })();
     </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -55,6 +64,12 @@
       #splash.splash-hide {
         opacity: 0;
         visibility: hidden;
+      }
+      /* Reload in a tab that has seen the splash: hidden unless loading is slow (see the script above). */
+      html.splash-wait #splash {
+        opacity: 0;
+        visibility: hidden;
+        transition: none;
       }
       /* The logo: same drawing and motion as components/Logo.tsx + .dt-logo in src/index.css. */
       #splash .splash-logo {
