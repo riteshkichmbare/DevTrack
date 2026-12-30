@@ -9,6 +9,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { TaskGithubActivity } from '@/components/board/TaskGithubActivity';
 import { FormError } from '@/components/FormError';
 import { PersonAvatar } from '@/components/PersonAvatar';
 import { useAddComment, useDeleteTask, useTask, useUpdateTask } from '@/hooks/useTasks';
@@ -154,6 +155,8 @@ function TaskDetails({ orgId, projectId, taskId, boardTask, people, readOnly, on
         </div>
 
         <DescriptionField description={task.description} readOnly={readOnly} onSave={(description) => save({ description })} />
+
+        <TaskGithubActivity orgId={orgId} taskId={task.id} taskKey={task.key} />
 
         <Comments
           orgId={orgId}

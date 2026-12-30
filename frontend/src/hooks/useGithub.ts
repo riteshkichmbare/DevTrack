@@ -29,3 +29,12 @@ export function useDisconnectGithub(orgId: string) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: githubQueryKey(orgId) }),
   });
 }
+
+/** The pull requests and commits linked to one task. Refreshes every minute while open. */
+export function useTaskGithubActivity(orgId: string, taskId: string) {
+  return useQuery({
+    queryKey: ['organizations', orgId, 'tasks', taskId, 'github'] as const,
+    queryFn: () => githubService.getTaskGithubActivity(orgId, taskId),
+    refetchInterval: 60_000,
+  });
+}

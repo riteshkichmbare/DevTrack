@@ -13,11 +13,17 @@
  * Everything is created through the real API (in-process, with supertest), so the data follows exactly
  * the same rules as data made in the app: task keys, positions, permissions, invitations.
  */
+import { randomBytes } from 'node:crypto';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { InvitationModel } from '../src/models/invitation.model.js';
 import { TaskModel } from '../src/models/task.model.js';
+import { ProjectModel } from '../src/models/project.model.js';
+import { CommitModel } from '../src/models/commit.model.js';
+import { PullRequestModel } from '../src/models/pullRequest.model.js';
+import { RepositoryModel } from '../src/models/repository.model.js';
+import { TaskLinkModel } from '../src/models/taskLink.model.js';
 import { mailer, type EmailMessage } from '../src/utils/mailer.js';
 
 const URI = process.env.SEED_MONGODB_URI ?? 'mongodb://127.0.0.1:27017/devtrack_seed';
@@ -309,6 +315,80 @@ async function main() {
     subject: 'Website launch moved to next Monday',
     body: 'We are waiting on the payment provider. Please keep pricing work in review until then.',
   });
+
+  // --- GitHub activity linked to tasks (what webhooks would store), for the task panel ------------
+  // No URLs: the demo must never link to a real GitHub account that happens to have these names.
+  const hoursAgo = (h: number) => new Date(Date.now() - h * 3600 * 1000);
+  const [webRepo, apiRepo] = await RepositoryModel.create([
+    { githubId: 900001, installationId: 990001, organization: acme.id, name: 'website', fullName: 'acme-labs/website', defaultBranch: 'main' },
+    { githubId: 900002, installationId: 990001, organization: acme.id, name: 'api', fullName: 'acme-labs/api', defaultBranch: 'main' },
+  ]);
+  const taskByTitle = async (title: string) => {
+    const task = (await TaskModel.findOne({ organization: acme.id, title }))!;
+    const project = (await ProjectModel.findById(task.project).select('key'))!;
+    return Object.assign(task, { key: `${project.key}-${task.number}` });
+  };
+  let prNumber = 40;
+  const sha = () => randomBytes(20).toString('hex');
+  async function linkActivity(
+    title: string,
+    repo: typeof webRepo,
+    prs: { title: string; state: 'open' | 'closed'; merged?: boolean; draft?: boolean; review?: 'approved' | 'changes_requested'; author: string; branch: string; hours: number }[],
+    commits: { message: string; author: string; name: string; hours: number }[],
+  ) {
+    const task = await taskByTitle(title);
+    for (const pr of prs) {
+      const doc = await PullRequestModel.create({
+        organization: acme.id, repository: repo!._id, githubId: 800000 + prNumber, number: ++prNumber,
+        title: `${task.key}: ${pr.title}`, state: pr.state, draft: pr.draft ?? false, merged: pr.merged ?? false,
+        mergedAt: pr.merged ? hoursAgo(pr.hours) : null, openedAt: hoursAgo(pr.hours + 20), authorLogin: pr.author,
+        headRef: pr.branch.replace(/[A-Z]+-\d+/, task.key), baseRef: 'main', reviewDecision: pr.review ?? 'none',
+        reviews: pr.review ? [{ login: 'shreyadarji', state: pr.review, submittedAt: hoursAgo(pr.hours + 2) }] : [],
+        githubUpdatedAt: hoursAgo(pr.hours),
+      });
+      await TaskLinkModel.create({ organization: acme.id, project: task.project, task: task._id, kind: 'pull_request', target: doc._id });
+    }
+    for (const c of commits) {
+      const doc = await CommitModel.create({
+        organization: acme.id, repository: repo!._id, sha: sha(), message: `${c.message} (${task.key})`,
+        authorLogin: c.author, authorName: c.name, committedAt: hoursAgo(c.hours), branch: prs[0]?.branch.replace(/[A-Z]+-\d+/, task.key) ?? 'main',
+      });
+      await TaskLinkModel.create({ organization: acme.id, project: task.project, task: task._id, kind: 'commit', target: doc._id });
+    }
+  }
+  await linkActivity('Build the pricing section', webRepo, [
+    { title: 'Pricing cards and plan toggle', state: 'open', review: 'changes_requested', author: 'arjun-singh', branch: 'feature/WEB-6-pricing', hours: 3 },
+  ], [
+    { message: 'Add pricing card component', author: 'arjun-singh', name: 'Arjun Singh', hours: 30 },
+    { message: 'Monthly / yearly toggle', author: 'arjun-singh', name: 'Arjun Singh', hours: 8 },
+    { message: 'Address review: spacing on mobile', author: 'arjun-singh', name: 'Arjun Singh', hours: 2 },
+  ]);
+  await linkActivity('Set up preview deploys', webRepo, [
+    { title: 'Preview deploy for every pull request', state: 'closed', merged: true, review: 'approved', author: 'ritesh-kumar', branch: 'ci/WEB-20-previews', hours: 96 },
+  ], [
+    { message: 'Deploy previews from CI', author: 'ritesh-kumar', name: 'Ritesh Kumar', hours: 120 },
+  ]);
+  await linkActivity('Blog list page', webRepo, [
+    { title: 'Blog list with pagination', state: 'open', review: 'approved', author: 'neha-patel', branch: 'feature/WEB-8-blog', hours: 5 },
+  ], [
+    { message: 'Blog list layout', author: 'neha-patel', name: 'Neha Patel', hours: 26 },
+    { message: 'Fix spacing between posts', author: 'neha-patel', name: 'Neha Patel', hours: 6 },
+  ]);
+  await linkActivity('Cookie consent banner', webRepo, [
+    { title: 'Cookie consent banner', state: 'open', draft: true, author: 'arjun-singh', branch: 'feature/WEB-16-cookies', hours: 1 },
+  ], []);
+  await linkActivity('Pagination on list endpoints', apiRepo, [
+    { title: 'Cursor pagination for list endpoints', state: 'open', review: 'approved', author: 'ritesh-kumar', branch: 'feature/API-7-pagination', hours: 4 },
+  ], [
+    { message: 'Cursor-based pagination helper', author: 'ritesh-kumar', name: 'Ritesh Kumar', hours: 28 },
+    { message: 'Cap limit at 100 and document it', author: 'ritesh-kumar', name: 'Ritesh Kumar', hours: 5 },
+  ]);
+  await linkActivity('Auth with API keys', apiRepo, [
+    { title: 'API key authentication', state: 'closed', merged: true, review: 'approved', author: 'ritesh-kumar', branch: 'feature/API-9-keys', hours: 50 },
+    { title: 'Try JWT for API auth (superseded)', state: 'closed', author: 'kabir-rao', branch: 'spike/API-9-jwt', hours: 70 },
+  ], [
+    { message: 'Hash API keys at rest', author: 'ritesh-kumar', name: 'Ritesh Kumar', hours: 55 },
+  ]);
 
   // --- What to expect ------------------------------------------------------------------------------
   const summary = (await call(ritesh.agent, 'get', `/organizations/${acme.id}/tasks/summary`)).summary;

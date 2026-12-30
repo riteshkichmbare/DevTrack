@@ -22,3 +22,38 @@ export interface GithubConnection {
   installations: GithubInstallation[];
   repositories: GithubRepository[];
 }
+
+/** A pull request linked to a task (GET /organizations/:orgId/tasks/:taskId/github). */
+export interface TaskPullRequest {
+  id: string;
+  repository: string | null;
+  number: number;
+  title: string;
+  url: string | null;
+  state: 'open' | 'closed' | 'merged';
+  draft: boolean;
+  reviewDecision: 'none' | 'approved' | 'changes_requested';
+  authorLogin: string | null;
+  headRef: string | null;
+  openedAt: string | null;
+  updatedAt: string | null;
+}
+
+/** A commit linked to a task. */
+export interface TaskCommit {
+  id: string;
+  repository: string | null;
+  sha: string;
+  shortSha: string;
+  message: string;
+  url: string | null;
+  authorName: string | null;
+  authorLogin: string | null;
+  branch: string | null;
+  committedAt: string | null;
+}
+
+export interface TaskGithubActivity {
+  pullRequests: TaskPullRequest[];
+  commits: TaskCommit[];
+}

@@ -1,5 +1,5 @@
 import { api } from './api';
-import type { GithubConnection } from '@/types/github';
+import type { GithubConnection, TaskGithubActivity } from '@/types/github';
 
 const base = (orgId: string) => `/organizations/${encodeURIComponent(orgId)}/github`;
 
@@ -15,4 +15,9 @@ export async function startGithubInstall(orgId: string): Promise<string> {
 
 export async function disconnectGithub(orgId: string, installationId: number): Promise<void> {
   await api(`${base(orgId)}/installations/${installationId}`, { method: 'DELETE' });
+}
+
+/** Pull requests and commits that mention the task's key. */
+export function getTaskGithubActivity(orgId: string, taskId: string): Promise<TaskGithubActivity> {
+  return api<TaskGithubActivity>(`/organizations/${encodeURIComponent(orgId)}/tasks/${encodeURIComponent(taskId)}/github`);
 }
