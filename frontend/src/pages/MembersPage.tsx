@@ -106,7 +106,7 @@ export function MembersPage() {
                     )}
                   </tr>
                 </thead>
-                <tbody className="divide-y">
+                <tbody className="stagger-in divide-y">
                   {members?.map((member) => {
                     const isMe = member.userId === user?.id;
                     const editable = canEditMember(myRole, member.role);

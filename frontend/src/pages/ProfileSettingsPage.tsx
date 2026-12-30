@@ -97,7 +97,7 @@ export function ProfileSettingsPage() {
           ))}
         </nav>
 
-        <div className="flex min-w-0 flex-col gap-6">
+        <div key={section} className="stagger-in flex min-w-0 flex-col gap-6">
           {section === 'profile' && (
             <>
               <PersonalDetailsCard user={user} />

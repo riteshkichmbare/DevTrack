@@ -18,7 +18,8 @@ export function TaskCardBody({ task, dragging = false }: { task: Task; dragging?
   return (
     <div
       className={cn(
-        'flex flex-col gap-2.5 rounded-2xl border border-transparent bg-card p-3.5 text-left shadow-card transition-[box-shadow,border-color] hover:border-primary/25',
+        'flex flex-col gap-2.5 rounded-2xl border border-transparent bg-card p-3.5 text-left shadow-card transition-[box-shadow,border-color,translate] duration-200 hover:border-primary/25',
+        !dragging && 'hover:-translate-y-0.5 hover:shadow-md motion-reduce:hover:translate-y-0',
         dragging && 'shadow-xl ring-2 ring-primary/40', // no rotation: it skews the measured box and confuses keyboard moves
       )}
     >

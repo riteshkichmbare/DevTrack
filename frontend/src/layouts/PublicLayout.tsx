@@ -1,4 +1,5 @@
-import { Link, Outlet } from 'react-router-dom';
+import { Link } from 'react-router-dom';
+import { AnimatedOutlet, RouteProgress } from '@/components/PageTransition';
 import { Button } from '@/components/ui/button';
 import { LogoWithName } from '@/components/Logo';
 import { useAuth } from '@/hooks/useAuth';
@@ -8,6 +9,7 @@ export function PublicLayout() {
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
+      <RouteProgress />
       <header className="border-b">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
           <Link to="/" aria-label="DevTrack home">
@@ -32,7 +34,7 @@ export function PublicLayout() {
         </div>
       </header>
       <main className="flex-1">
-        <Outlet />
+        <AnimatedOutlet />
       </main>
     </div>
   );

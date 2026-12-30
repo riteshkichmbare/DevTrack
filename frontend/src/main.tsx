@@ -2,7 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { router } from './router';
+import { prefetchPages, router } from './router';
 import { Toaster } from '@/components/ui/sonner';
 import { AUTH_QUERY_KEY } from '@/hooks/useAuth';
 import { hideSplashWhenReady } from '@/lib/splash';
@@ -42,4 +42,19 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 );
 
-hideSplashWhenReady(authReady);
+// The first page is a lazy chunk too: keep the splash up until it has loaded.
+const routerReady = new Promise<void>((resolve) => {
+  if (router.state.initialized) return resolve();
+  const unsubscribe = router.subscribe((state) => {
+    if (!state.initialized) return;
+    unsubscribe();
+    resolve();
+  });
+});
+hideSplashWhenReady(Promise.all([authReady, routerReady]));
+
+// Once the app is up and the browser is idle, download the other pages so navigating is instant.
+void routerReady.then(() => {
+  const idle = window.requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 1500));
+  idle(() => prefetchPages());
+});

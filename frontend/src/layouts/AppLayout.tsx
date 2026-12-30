@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation, useMatch } from 'react-router-dom';
+import { Link, NavLink, useLocation, useMatch } from 'react-router-dom';
+import { AnimatedOutlet, RouteProgress } from '@/components/PageTransition';
 import { ArrowLeft, FolderKanban, LayoutDashboard, Menu, Settings, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
@@ -137,6 +138,7 @@ export function AppLayout() {
         </SheetContent>
       </Sheet>
 
+      <RouteProgress />
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-10 flex h-14 items-center justify-between border-b border-border/60 bg-background/85 px-4 backdrop-blur md:justify-end md:px-8">
           <Button variant="ghost" size="icon" className="md:hidden" aria-label="Open menu" onClick={() => setMenuOpen(true)}>
@@ -148,7 +150,7 @@ export function AppLayout() {
           </div>
         </header>
         <main className="flex-1 p-4 md:p-8">
-          <Outlet />
+          <AnimatedOutlet />
         </main>
       </div>
     </div>

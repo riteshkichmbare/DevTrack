@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Bell, CheckCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -39,6 +39,14 @@ export function NotificationBell() {
   const unread = data?.unreadCount ?? 0;
   const badge = unread > 99 ? '99+' : String(unread);
 
+  // Ring the bell and pop the badge whenever the unread count goes up (new notifications).
+  const [ring, setRing] = useState(0);
+  const previousUnread = useRef(0);
+  useEffect(() => {
+    if (unread > previousUnread.current) setRing((n) => n + 1);
+    previousUnread.current = unread;
+  }, [unread]);
+
   const openNotification = (notification: AppNotification) => {
     if (!notification.read) markRead.mutate(notification.id);
     if (notification.link) {
@@ -56,9 +64,15 @@ export function NotificationBell() {
           className="relative"
           aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
         >
-          <Bell />
+          <Bell key={`bell-${ring}`} className={ring ? 'bell-ring' : undefined} />
           {unread > 0 && (
-            <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-semibold leading-none text-white">
+            <span
+              key={`badge-${ring}`}
+              className={cn(
+                'absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-semibold leading-none text-white',
+                ring > 0 && 'badge-pop',
+              )}
+            >
               {badge}
             </span>
           )}

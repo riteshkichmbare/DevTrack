@@ -29,7 +29,7 @@ export function ProjectInsights({ orgId, projectId }: { orgId: string; projectId
   ];
 
   return (
-    <section aria-label="Project charts" className="grid gap-4 md:grid-cols-2 xl:grid-cols-[18rem_1fr_18rem]">
+    <section aria-label="Project charts" className="stagger-in grid gap-4 md:grid-cols-2 xl:grid-cols-[18rem_1fr_18rem]">
       <ChartCard title="Progress" description="Tasks completed so far.">
         <Gauge value={progress.completed} total={progress.total} caption="tasks done" />
       </ChartCard>

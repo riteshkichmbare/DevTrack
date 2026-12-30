@@ -12,7 +12,7 @@ export function ProjectCard({ orgId, project }: { orgId: string; project: Projec
       to={`/app/o/${orgId}/projects/${project.id}`}
       className="group rounded-2xl focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
     >
-      <Card className="h-full transition-[box-shadow] group-hover:ring-primary/30 group-hover:shadow-lg">
+      <Card className="lift h-full group-hover:ring-primary/30">
         <CardHeader className="gap-2">
           <div className="flex items-center gap-2">
             <span className={cn('size-2.5 rounded-full', solidTone(project.key))} aria-hidden />

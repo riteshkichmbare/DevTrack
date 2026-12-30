@@ -102,7 +102,7 @@ export function ProjectsPage() {
           onCreate={() => setCreateOpen(true)}
         />
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="stagger-in grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {visible.map((project) => (
             <ProjectCard key={project.id} orgId={orgId!} project={project} />
           ))}

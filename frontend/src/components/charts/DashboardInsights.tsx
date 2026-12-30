@@ -65,7 +65,7 @@ export function DashboardInsights({ orgId }: { orgId: string }) {
 
   return (
     <section aria-label="Charts" className="flex flex-col gap-4">
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="stagger-in grid gap-4 lg:grid-cols-3">
         <ChartCard title="Project progress" description="Share of each project's tasks that are done.">
           {rings.length > 0 ? <RadialRings items={rings} /> : <Empty>No tasks in your projects yet.</Empty>}
         </ChartCard>
@@ -86,7 +86,7 @@ export function DashboardInsights({ orgId }: { orgId: string }) {
         </ChartCard>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="stagger-in grid gap-4 lg:grid-cols-3">
         <ChartCard
           className="lg:col-span-2"
           title="Completed tasks"

@@ -5,39 +5,54 @@ import { ProtectedRoute } from './components/ProtectedRoute';
 import { GuestRoute } from './components/GuestRoute';
 import { AppHome } from './components/AppHome';
 import { OrgRoute } from './components/OrgRoute';
-import { LandingPage } from './pages/LandingPage';
-import { LoginPage } from './pages/LoginPage';
-import { RegisterPage } from './pages/RegisterPage';
-import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
-import { ResetPasswordPage } from './pages/ResetPasswordPage';
-import { OnboardingPage } from './pages/OnboardingPage';
-import { DashboardPage } from './pages/DashboardPage';
-import { OrgSettingsPage } from './pages/OrgSettingsPage';
-import { ProjectsPage } from './pages/ProjectsPage';
-import { ProjectDetailPage } from './pages/ProjectDetailPage';
-import { BoardPage } from './pages/BoardPage';
-import { ProfileSettingsPage } from './pages/ProfileSettingsPage';
-import { MembersPage } from './pages/MembersPage';
-import { AcceptInvitePage } from './pages/AcceptInvitePage';
-import { NotFoundPage } from './pages/NotFoundPage';
+import { RouteError } from './components/RouteError';
+
+/*
+ * Every page is its own chunk, downloaded the first time it is opened (route `lazy`), so the
+ * first load only fetches the layouts and the page being shown. prefetchPages() warms the rest
+ * once the browser is idle, so later navigation is still instant.
+ */
+const pages = {
+  landing: () => import('./pages/LandingPage').then((m) => ({ Component: m.LandingPage })),
+  login: () => import('./pages/LoginPage').then((m) => ({ Component: m.LoginPage })),
+  register: () => import('./pages/RegisterPage').then((m) => ({ Component: m.RegisterPage })),
+  forgotPassword: () => import('./pages/ForgotPasswordPage').then((m) => ({ Component: m.ForgotPasswordPage })),
+  resetPassword: () => import('./pages/ResetPasswordPage').then((m) => ({ Component: m.ResetPasswordPage })),
+  acceptInvite: () => import('./pages/AcceptInvitePage').then((m) => ({ Component: m.AcceptInvitePage })),
+  onboarding: () => import('./pages/OnboardingPage').then((m) => ({ Component: m.OnboardingPage })),
+  dashboard: () => import('./pages/DashboardPage').then((m) => ({ Component: m.DashboardPage })),
+  members: () => import('./pages/MembersPage').then((m) => ({ Component: m.MembersPage })),
+  orgSettings: () => import('./pages/OrgSettingsPage').then((m) => ({ Component: m.OrgSettingsPage })),
+  projects: () => import('./pages/ProjectsPage').then((m) => ({ Component: m.ProjectsPage })),
+  projectDetail: () => import('./pages/ProjectDetailPage').then((m) => ({ Component: m.ProjectDetailPage })),
+  board: () => import('./pages/BoardPage').then((m) => ({ Component: m.BoardPage })),
+  profile: () => import('./pages/ProfileSettingsPage').then((m) => ({ Component: m.ProfileSettingsPage })),
+  notFound: () => import('./pages/NotFoundPage').then((m) => ({ Component: m.NotFoundPage })),
+};
+
+/** Downloads every page chunk in the background (call when the browser is idle). */
+export function prefetchPages() {
+  for (const load of Object.values(pages)) void load().catch(() => undefined);
+}
 
 export const router = createBrowserRouter([
   {
     element: <PublicLayout />,
+    errorElement: <RouteError />,
     children: [
-      { path: '/', element: <LandingPage /> },
+      { path: '/', lazy: pages.landing },
       // Not behind GuestRoute: these must also work for a logged-in user
       // (a reset link from an email; "Change password" from the profile page).
-      { path: '/reset-password', element: <ResetPasswordPage /> },
-      { path: '/forgot-password', element: <ForgotPasswordPage /> },
+      { path: '/reset-password', lazy: pages.resetPassword },
+      { path: '/forgot-password', lazy: pages.forgotPassword },
       // The emailed invitation link. Logged-out visitors log in or register, then come back here.
-      { path: '/invite/:token', element: <AcceptInvitePage /> },
+      { path: '/invite/:token', lazy: pages.acceptInvite },
       {
         // Logged-in users are redirected to /app
         element: <GuestRoute />,
         children: [
-          { path: '/login', element: <LoginPage /> },
-          { path: '/register', element: <RegisterPage /> },
+          { path: '/login', lazy: pages.login },
+          { path: '/register', lazy: pages.register },
         ],
       },
     ],
@@ -45,33 +60,34 @@ export const router = createBrowserRouter([
   {
     // Logged-out users are redirected to /login
     element: <ProtectedRoute />,
+    errorElement: <RouteError />,
     children: [
       // New users without an organization create one here.
-      { path: '/onboarding', element: <OnboardingPage /> },
+      { path: '/onboarding', lazy: pages.onboarding },
       {
         path: '/app',
         element: <AppLayout />,
         children: [
           // Picks an organization: onboarding, the last used one, or the first.
           { index: true, element: <AppHome /> },
-          { path: 'settings/profile', element: <ProfileSettingsPage /> },
+          { path: 'settings/profile', lazy: pages.profile },
           {
             // Every organization page lives under /app/o/:orgId
             path: 'o/:orgId',
             element: <OrgRoute />,
             children: [
-              { index: true, element: <DashboardPage /> },
-              { path: 'members', element: <MembersPage /> },
-              { path: 'settings', element: <OrgSettingsPage /> },
-              { path: 'projects', element: <ProjectsPage /> },
-              { path: 'projects/:projectId', element: <ProjectDetailPage /> },
+              { index: true, lazy: pages.dashboard },
+              { path: 'members', lazy: pages.members },
+              { path: 'settings', lazy: pages.orgSettings },
+              { path: 'projects', lazy: pages.projects },
+              { path: 'projects/:projectId', lazy: pages.projectDetail },
               // ?task=<id> opens the task panel; ?q=&assignee=&priority=&label=&view= filter the board.
-              { path: 'projects/:projectId/board', element: <BoardPage /> },
+              { path: 'projects/:projectId/board', lazy: pages.board },
             ],
           },
         ],
       },
     ],
   },
-  { path: '*', element: <NotFoundPage /> },
+  { path: '*', lazy: pages.notFound, errorElement: <RouteError /> },
 ]);

@@ -98,7 +98,7 @@ export function ProjectDetailPage() {
 
       <ProjectInsights orgId={orgId!} projectId={project.id} />
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
+      <div className="stagger-in grid gap-6 lg:grid-cols-[1fr_20rem]">
         <div className="flex flex-col gap-6">
           <ProjectMembersPanel orgId={orgId!} project={project} />
           {project.canManage && (
