@@ -49,3 +49,25 @@ export function invitationEmail(
 <p style="color:#666;font-size:13px">If you were not expecting this, you can ignore this email.</p>`,
   };
 }
+
+/** A notification ("Priya assigned you WEB-12: Fix the navbar") as an email. */
+export function notificationEmail(
+  to: string,
+  name: string,
+  message: string,
+  options: { detail?: string | null; link?: string | null; settingsLink: string },
+): EmailMessage {
+  const { detail, link, settingsLink } = options;
+  const safeName = escapeHtml(name);
+  const textParts = [`Hi ${name},`, message, detail ? `"${detail}"` : null, link ? `Open it in DevTrack:\n${link}` : null];
+  return {
+    to,
+    subject: message.length > 120 ? `${message.slice(0, 117)}...` : message,
+    text: `${textParts.filter(Boolean).join('\n\n')}\n\nTo stop these emails, change your email notifications in Profile settings:\n${settingsLink}`,
+    html: `<p>Hi ${safeName},</p>
+<p>${escapeHtml(message)}</p>
+${detail ? `<blockquote style="margin:0 0 16px;padding:8px 12px;border-left:3px solid #ddd;color:#444">${escapeHtml(detail)}</blockquote>` : ''}
+${link ? `<p><a href="${link}" style="display:inline-block;padding:10px 18px;background:#111;color:#fff;border-radius:6px;text-decoration:none">Open in DevTrack</a></p>` : ''}
+<p style="color:#666;font-size:13px">To stop these emails, change your <a href="${settingsLink}">email notifications</a> in Profile settings.</p>`,
+  };
+}

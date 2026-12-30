@@ -18,6 +18,15 @@ const userSchema = new Schema(
     passwordResetExpires: { type: Date, select: false },
     // Tokens issued before this moment are rejected (logs out other sessions after a password reset).
     passwordChangedAt: { type: Date, select: false },
+
+    // Which notification emails to send. In-app notifications are always on.
+    emailNotifications: {
+      assigned: { type: Boolean, default: true },
+      comments: { type: Boolean, default: true },
+      statusChanges: { type: Boolean, default: false },
+      pullRequests: { type: Boolean, default: false },
+      projectAdded: { type: Boolean, default: false },
+    },
   },
   {
     timestamps: true,
@@ -34,6 +43,7 @@ const userSchema = new Schema(
         delete ret.passwordResetTokenHash;
         delete ret.passwordResetExpires;
         delete ret.passwordChangedAt;
+        delete ret.emailNotifications; // served by /notifications/settings
         return ret;
       },
     },

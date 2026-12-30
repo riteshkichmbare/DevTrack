@@ -14,6 +14,7 @@ import { sendSuccess } from '../utils/apiResponse.js';
 import { invitationEmail } from '../utils/emailTemplates.js';
 import { logger } from '../utils/logger.js';
 import { mailer } from '../utils/mailer.js';
+import { notify } from '../utils/notify.js';
 import type { CreateInvitationInput } from '../validators/invitation.validators.js';
 
 const TOKEN_FORMAT = /^[a-f0-9]{64}$/;
@@ -84,6 +85,18 @@ export async function createInvitation(req: Request, res: Response) {
   mailer
     .send(invitationEmail(email, inviter.name, organization.name, ROLE_LABELS[role], link))
     .catch((err: unknown) => logger.error('Failed to send invitation email:', err));
+
+  // Someone who already has an account also sees it in the app. No link: invitation tokens are only
+  // stored hashed, so the notification points to the email.
+  if (existingUser) {
+    await notify({
+      type: 'invited_to_org',
+      recipients: [existingUser._id],
+      actor: inviter,
+      organization: organization._id,
+      data: { organizationName: organization.name },
+    });
+  }
 
   sendSuccess(res, { invitation: toAdminResponse(invitation, { _id: inviter._id, name: inviter.name }) }, 201);
 }
