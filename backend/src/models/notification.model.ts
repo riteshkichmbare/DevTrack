@@ -8,6 +8,7 @@ export const NOTIFICATION_TYPES = [
   'pr_changes_requested',
   'invited_to_org',
   'added_to_project',
+  'announcement',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
@@ -36,7 +37,8 @@ const notificationSchema = new Schema(
       status: { type: String, default: null },
       prNumber: { type: Number, default: null },
       prTitle: { type: String, default: null },
-      excerpt: { type: String, default: null }, // start of a comment
+      excerpt: { type: String, default: null }, // start of a comment or announcement
+      subject: { type: String, default: null }, // announcement subject
     },
     /** Frontend path to open, e.g. /app/o/<org>/projects/<project>/board?task=<task>. */
     link: { type: String, default: null },

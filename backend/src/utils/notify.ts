@@ -6,10 +6,10 @@ import type { TaskDocument, TaskStatus } from '../models/task.model.js';
 import { UserModel } from '../models/user.model.js';
 import { notificationEmail } from './emailTemplates.js';
 import { logger } from './logger.js';
-import { mailer } from './mailer.js';
+import { mailer, type EmailMessage } from './mailer.js';
 
 /** The email preferences a user can turn on or off (in-app notifications are always on). */
-export const EMAIL_PREFERENCES = ['assigned', 'comments', 'statusChanges', 'pullRequests', 'projectAdded'] as const;
+export const EMAIL_PREFERENCES = ['assigned', 'comments', 'statusChanges', 'pullRequests', 'projectAdded', 'announcements'] as const;
 export type EmailPreference = (typeof EMAIL_PREFERENCES)[number];
 
 /** null: never emailed (an invitation already has its own email). */
@@ -21,6 +21,7 @@ const EMAIL_PREFERENCE_FOR: Record<NotificationType, EmailPreference | null> = {
   pr_changes_requested: 'pullRequests',
   invited_to_org: null,
   added_to_project: 'projectAdded',
+  announcement: 'announcements',
 };
 
 const STATUS_LABELS: Record<TaskStatus, string> = {
@@ -42,6 +43,7 @@ type NotificationData = Partial<{
   prNumber: number | null;
   prTitle: string | null;
   excerpt: string | null;
+  subject: string | null;
 }>;
 
 /** The sentence shown in the bell and used as the email subject. */
@@ -63,6 +65,8 @@ export function notificationMessage(type: NotificationType, data: NotificationDa
       return `${who} invited you to join ${data.organizationName}. Open the invitation email to accept it.`;
     case 'added_to_project':
       return `${who} added you to the project ${data.projectName}`;
+    case 'announcement':
+      return `${who} announced to ${data.projectName ?? data.organizationName}: ${data.subject}`;
   }
 }
 
@@ -84,6 +88,8 @@ export interface NotifyInput {
   project?: Types.ObjectId | string | null;
   data?: NotificationData;
   link?: string | null;
+  /** A custom email instead of the standard notification email (announcements carry the whole message). */
+  buildEmail?: (recipient: { email: string; name: string }, links: { link: string | null; settingsLink: string }) => EmailMessage;
 }
 
 /**
@@ -121,7 +127,11 @@ export async function notify(input: NotifyInput): Promise<void> {
       if (!user.emailNotifications?.[preference]) continue;
       // In the background: the request does not wait for the email provider.
       mailer
-        .send(notificationEmail(user.email, user.name, message, { detail: data.excerpt, link, settingsLink }))
+        .send(
+          input.buildEmail
+            ? input.buildEmail({ email: user.email, name: user.name }, { link, settingsLink })
+            : notificationEmail(user.email, user.name, message, { detail: data.excerpt, link, settingsLink }),
+        )
         .catch((err: unknown) => logger.error(`Failed to send ${input.type} email:`, err instanceof Error ? err.message : err));
     }
   } catch (err) {

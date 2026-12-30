@@ -26,6 +26,7 @@ const userSchema = new Schema(
       statusChanges: { type: Boolean, default: false },
       pullRequests: { type: Boolean, default: false },
       projectAdded: { type: Boolean, default: false },
+      announcements: { type: Boolean, default: true },
     },
   },
   {

@@ -239,7 +239,7 @@ describe('the notifications API', () => {
   it('reads and saves email preferences, and respects them', async () => {
     const { owner, dev, org, project } = await setup();
     const settings = await dev.agent.get('/api/v1/notifications/settings');
-    expect(settings.body.data.email).toEqual({ assigned: true, comments: true, statusChanges: false, pullRequests: false, projectAdded: false });
+    expect(settings.body.data.email).toEqual({ assigned: true, comments: true, statusChanges: false, pullRequests: false, projectAdded: false, announcements: true });
 
     const saved = await dev.agent.patch('/api/v1/notifications/settings').send({ email: { assigned: false, statusChanges: true } });
     expect(saved.body.data.email).toMatchObject({ assigned: false, statusChanges: true, comments: true });

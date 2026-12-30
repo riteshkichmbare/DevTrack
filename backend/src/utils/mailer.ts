@@ -7,6 +7,10 @@ export interface EmailMessage {
   subject: string;
   text: string;
   html: string;
+  /** Display name instead of the one in EMAIL_FROM ("Priya Mehta via DevTrack"). The address never changes. */
+  fromName?: string;
+  /** Where replies go, e.g. the person who sent an announcement. */
+  replyTo?: string;
 }
 
 let transporter: Transporter | null = null;
@@ -35,7 +39,8 @@ async function sendWithBrevo(apiKey: string, message: EmailMessage) {
     method: 'POST',
     headers: { 'api-key': apiKey, 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({
-      sender: parseSender(env.EMAIL_FROM),
+      sender: { ...parseSender(env.EMAIL_FROM), ...(message.fromName && { name: message.fromName }) },
+      ...(message.replyTo && { replyTo: { email: message.replyTo } }),
       to: [{ email: message.to }],
       subject: message.subject,
       htmlContent: message.html,
@@ -72,6 +77,13 @@ export const mailer = {
       }
       return;
     }
-    await t.sendMail({ from: env.EMAIL_FROM, ...message });
+    const { fromName, replyTo, ...content } = message;
+    const sender = parseSender(env.EMAIL_FROM);
+    await t.sendMail({
+      // nodemailer quotes the name itself, so names with quotes or <> cannot break the header.
+      from: fromName ? { name: fromName, address: sender.email } : env.EMAIL_FROM,
+      ...(replyTo && { replyTo }),
+      ...content,
+    });
   },
 };
