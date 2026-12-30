@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import { getLastOrgId } from '@/lib/lastOrg';
 import { LogoWithName } from '@/components/Logo';
 import { UserMenu } from '@/components/UserMenu';
+import { NotificationBell } from '@/components/NotificationBell';
 import { OrgSwitcher } from '@/components/OrgSwitcher';
 import { useProjects } from '@/hooks/useProjects';
 import { useAuth } from '@/hooks/useAuth';
@@ -141,7 +142,10 @@ export function AppLayout() {
           <Button variant="ghost" size="icon" className="md:hidden" aria-label="Open menu" onClick={() => setMenuOpen(true)}>
             <Menu />
           </Button>
-          <UserMenu />
+          <div className="flex items-center gap-2">
+            <NotificationBell />
+            <UserMenu />
+          </div>
         </header>
         <main className="flex-1 p-4 md:p-8">
           <Outlet />

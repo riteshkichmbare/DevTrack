@@ -4,6 +4,7 @@ import { createApp } from '../src/app.js';
 import { CommentModel } from '../src/models/comment.model.js';
 import { InvitationModel } from '../src/models/invitation.model.js';
 import { MembershipModel } from '../src/models/membership.model.js';
+import { NotificationModel } from '../src/models/notification.model.js';
 import { OrganizationModel } from '../src/models/organization.model.js';
 import { ProjectModel } from '../src/models/project.model.js';
 import { TaskModel } from '../src/models/task.model.js';
@@ -151,6 +152,26 @@ describe('DELETE /api/v1/auth/me', () => {
     expect(details.status).toBe(200);
     expect(details.body.data.comments[0]).toMatchObject({ body: 'On it' });
     expect(details.body.data.comments[0].author.name).toBe('Former member');
+  });
+
+  it("deletes their own notifications and a deleted organization's, keeping others' inboxes", async () => {
+    const alice = await signUp(app, 'Alice');
+    const bob = await signUp(app, 'Bob');
+    const solo = await createOrg(alice.agent, 'Solo');
+    const shared = await createOrg(bob.agent, 'Shared');
+    await addMember(shared.id, alice.id, 'developer');
+    const note = (user: string, organization: string) =>
+      NotificationModel.create({ user, organization, type: 'announcement', data: { actorName: 'Alice' } });
+    await note(alice.id, shared.id); // her inbox
+    await note(alice.id, solo.id); // her inbox, in the organization that is deleted
+    await note(bob.id, shared.id); // Bob's inbox: something Alice did
+
+    const res = await deleteAccount(alice.agent, { email: alice.email, password: 'Secret123' });
+
+    expect(res.status).toBe(200);
+    expect(await NotificationModel.countDocuments({ user: alice.id })).toBe(0);
+    expect(await NotificationModel.countDocuments({ organization: solo.id })).toBe(0);
+    expect(await NotificationModel.countDocuments({ user: bob.id })).toBe(1);
   });
 
   it('lets an owner go when another owner remains', async () => {

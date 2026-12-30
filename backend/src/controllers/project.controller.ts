@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { notify } from '../utils/notify.js';
 import type { Types } from 'mongoose';
 import { MembershipModel } from '../models/membership.model.js';
 import { ProjectModel, type ProjectDocument } from '../models/project.model.js';
@@ -116,6 +117,19 @@ export async function suggestProjectKey(req: Request, res: Response) {
   sendSuccess(res, { key });
 }
 
+/** Tells new project members (not the person who added them). */
+async function notifyAddedToProject(req: Request, project: ProjectDocument, userIds: string[]) {
+  await notify({
+    type: 'added_to_project',
+    recipients: userIds,
+    actor: req.user!,
+    organization: project.organization,
+    project: project._id,
+    data: { projectName: project.name, organizationName: req.organization?.name ?? null },
+    link: `/app/o/${String(project.organization)}/projects/${String(project._id)}`,
+  });
+}
+
 /** POST /projects (owner, admin, project manager). The creator and the lead always become members. */
 export async function createProject(req: Request, res: Response) {
   const input = res.locals.validated.body as CreateProjectInput;
@@ -143,6 +157,7 @@ export async function createProject(req: Request, res: Response) {
         members: memberIds.map((id) => ({ user: id })),
         createdBy: userId,
       });
+      await notifyAddedToProject(req, project, memberIds);
       return sendSuccess(res, { project: toResponse(await populatePeople(project), req) }, 201);
     } catch (err) {
       if (!isDuplicateKeyError(err)) throw err;
@@ -228,10 +243,11 @@ export async function addProjectMember(req: Request, res: Response) {
   await assertOrganizationMembers(project.organization, [userId]);
 
   // Atomic "add if not already there", safe against two people adding at the same moment.
-  await ProjectModel.updateOne(
+  const added = await ProjectModel.updateOne(
     { _id: project._id, 'members.user': { $ne: userId } },
     { $push: { members: { user: userId, addedAt: new Date() } } },
   );
+  if (added.modifiedCount > 0) await notifyAddedToProject(req, project, [userId]);
 
   const updated = await ProjectModel.findById(project._id);
   sendSuccess(res, { project: toResponse(await populatePeople(updated!), req) });

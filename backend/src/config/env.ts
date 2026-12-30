@@ -17,10 +17,15 @@ const envSchema = z.object({
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),
   EMAIL_FROM: z.string().default('DevTrack <no-reply@devtrack.local>'),
+  // Brevo's web API (used instead of SMTP when set). Needed on Render's free tier, which blocks SMTP ports.
+  BREVO_API_KEY: z.string().optional(),
   GITHUB_APP_ID: z.string().optional(),
   GITHUB_APP_SLUG: z.string().optional(),
   GITHUB_PRIVATE_KEY: z.string().optional(),
   GITHUB_WEBHOOK_SECRET: z.string().optional(),
+  // 'Request user authorization (OAuth) during installation' in the GitHub App: proves who installed it
+  GITHUB_CLIENT_ID: z.string().optional(),
+  GITHUB_CLIENT_SECRET: z.string().optional(),
   AI_PROVIDER: z.enum(['gemini', 'disabled']).default('disabled'),
   GEMINI_API_KEY: z.string().optional(),
 });

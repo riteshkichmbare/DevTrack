@@ -1,3 +1,4 @@
+import { notify, taskKey, taskLink } from '../utils/notify.js';
 import type { Request, Response } from 'express';
 import type { Types } from 'mongoose';
 import { CommentModel } from '../models/comment.model.js';
@@ -65,6 +66,26 @@ export function taskToResponse(task: TaskDocument, project: ProjectDocument, req
     createdAt: task.createdAt,
     updatedAt: task.updatedAt,
     canDelete: canDeleteTask(req.membership!.role, req.user!._id, project, { createdBy: idOf(task.createdBy) }),
+  };
+}
+
+/** The id in a ref that may or may not be populated. */
+function refId(value: unknown): string | null {
+  if (!value) return null;
+  if (typeof value === 'object' && '_id' in value) return String((value as { _id: unknown })._id);
+  return String(value);
+}
+
+/** Who did it, the task, and where it lives: shared by every task notification. */
+function taskNotice(req: Request, task: TaskDocument) {
+  const project = req.project!;
+  return {
+    actor: req.user!,
+    organization: project.organization,
+    task: task._id,
+    project: project._id,
+    data: { taskKey: taskKey(project, task), taskTitle: task.title, projectName: project.name, organizationName: req.organization?.name ?? null },
+    link: taskLink(project.organization, project._id, task._id),
   };
 }
 
@@ -236,6 +257,7 @@ export async function createTask(req: Request, res: Response) {
     createdBy: req.user!._id,
   });
 
+  if (task.assignee) await notify({ type: 'task_assigned', recipients: [task.assignee], ...taskNotice(req, task) });
   await respondWithTask(res, req, task, 201);
 }
 
@@ -263,6 +285,8 @@ export async function updateTask(req: Request, res: Response) {
   const input = res.locals.validated.body as UpdateTaskInput;
   const project = req.project!;
   const task = req.task!;
+  const previousAssignee = refId(task.assignee);
+  const previousStatus = task.status;
 
   if (input.title !== undefined) task.title = input.title;
   if (input.description !== undefined) task.description = input.description;
@@ -290,6 +314,14 @@ export async function updateTask(req: Request, res: Response) {
     task.position = renumbered!.position;
   }
 
+  const assignee = refId(task.assignee);
+  if (assignee && assignee !== previousAssignee) {
+    await notify({ type: 'task_assigned', recipients: [assignee], ...taskNotice(req, task) });
+  }
+  if (task.status !== previousStatus && assignee) {
+    const notice = taskNotice(req, task);
+    await notify({ type: 'task_status_changed', recipients: [assignee], ...notice, data: { ...notice.data, status: task.status } });
+  }
   await respondWithTask(res, req, task);
 }
 
@@ -297,6 +329,7 @@ export async function updateTask(req: Request, res: Response) {
 export async function moveTask(req: Request, res: Response) {
   const input = res.locals.validated.body as MoveTaskInput;
   const task = req.task!;
+  const previousStatus = task.status;
 
   let position = await dropPosition(task, input);
   if (position === null) {
@@ -309,6 +342,12 @@ export async function moveTask(req: Request, res: Response) {
   task.position = position;
   applyStatus(task, input.status);
   await task.save();
+
+  const assignee = refId(task.assignee);
+  if (task.status !== previousStatus && assignee) {
+    const notice = taskNotice(req, task);
+    await notify({ type: 'task_status_changed', recipients: [assignee], ...notice, data: { ...notice.data, status: task.status } });
+  }
   await respondWithTask(res, req, task);
 }
 

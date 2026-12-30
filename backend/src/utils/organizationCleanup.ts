@@ -1,9 +1,11 @@
 import type { ClientSession, Types } from 'mongoose';
+import { AnnouncementModel } from '../models/announcement.model.js';
 import { CommentModel } from '../models/comment.model.js';
 import { CommitModel } from '../models/commit.model.js';
 import { GithubInstallationModel } from '../models/githubInstallation.model.js';
 import { InvitationModel } from '../models/invitation.model.js';
 import { MembershipModel } from '../models/membership.model.js';
+import { NotificationModel } from '../models/notification.model.js';
 import { OrganizationModel } from '../models/organization.model.js';
 import { ProjectModel } from '../models/project.model.js';
 import { PullRequestModel } from '../models/pullRequest.model.js';
@@ -16,8 +18,9 @@ type Id = Types.ObjectId | string;
 
 /**
  * Deletes an organization and everything inside it: projects, tasks, comments, invitations,
- * memberships and GitHub activity. Connected GitHub installations and repositories are kept but
- * disconnected (organization = null), so they can be connected to another organization later.
+ * notifications, announcements, memberships and GitHub activity. Connected GitHub installations
+ * and repositories are kept but disconnected (organization = null), so they can be connected to
+ * another organization later.
  */
 export async function deleteOrganizationAndContent(organizationId: Id, session?: ClientSession): Promise<void> {
   const filter = { organization: organizationId };
@@ -28,6 +31,8 @@ export async function deleteOrganizationAndContent(organizationId: Id, session?:
   await CommitModel.deleteMany(filter, { session });
   await PullRequestModel.deleteMany(filter, { session });
   await InvitationModel.deleteMany(filter, { session });
+  await NotificationModel.deleteMany(filter, { session });
+  await AnnouncementModel.deleteMany(filter, { session });
   await MembershipModel.deleteMany(filter, { session });
   await RepositoryModel.updateMany(filter, { $set: { organization: null } }, { session });
   await GithubInstallationModel.updateMany(filter, { $set: { organization: null } }, { session });

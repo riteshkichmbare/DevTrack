@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import { CommentModel, type CommentDocument } from '../models/comment.model.js';
 import { TaskModel } from '../models/task.model.js';
 import { ApiError } from '../utils/ApiError.js';
+import { notify, taskKey, taskLink } from '../utils/notify.js';
 import { sendSuccess } from '../utils/apiResponse.js';
 import { canManageProject } from '../utils/projectPermissions.js';
 import { PUBLIC_USER_FIELDS, toPersonOrNull } from '../utils/publicUser.js';
@@ -75,6 +76,25 @@ export async function createComment(req: Request, res: Response) {
     body,
   });
   await TaskModel.updateOne({ _id: task._id }, { $inc: { commentCount: 1 } });
+
+  // The assignee and the creator hear about it (never the commenter; one notification each).
+  const project = req.project!;
+  await notify({
+    type: 'task_commented',
+    recipients: [task.assignee, task.createdBy].map((v) => (v && typeof v === 'object' && '_id' in v ? v._id : v) as never),
+    actor: req.user!,
+    organization: task.organization,
+    task: task._id,
+    project: project._id,
+    data: {
+      taskKey: taskKey(project, task),
+      taskTitle: task.title,
+      projectName: project.name,
+      organizationName: req.organization?.name ?? null,
+      excerpt: body.length > 200 ? `${body.slice(0, 197)}...` : body,
+    },
+    link: taskLink(task.organization, project._id, task._id),
+  });
 
   await comment.populate({ path: 'author', select: PUBLIC_USER_FIELDS });
   sendSuccess(res, { comment: commentToResponse(comment, req) }, 201);

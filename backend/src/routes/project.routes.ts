@@ -12,6 +12,7 @@ import {
   updateProject,
 } from '../controllers/project.controller.js';
 import { loadProject, requireActiveProject, requireProjectManager } from '../middleware/loadProject.js';
+import { announcementSchema, sendProjectAnnouncement } from '../controllers/announcement.controller.js';
 import { requireRole } from '../middleware/requireRole.js';
 import { validate } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
@@ -72,6 +73,13 @@ projectRouter.delete(
   asyncHandler(removeProjectMember),
 );
 
+projectRouter.post(
+  '/announcements',
+  requireProjectManager,
+  requireActiveProject,
+  validate({ body: announcementSchema }),
+  asyncHandler(sendProjectAnnouncement),
+);
 projectRouter.use('/tasks', projectTaskRouter);
 
 router.use('/:projectId', projectRouter);

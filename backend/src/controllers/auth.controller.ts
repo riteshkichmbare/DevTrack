@@ -3,6 +3,7 @@ import type { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import { env } from '../config/env.js';
 import { MembershipModel } from '../models/membership.model.js';
+import { NotificationModel } from '../models/notification.model.js';
 import { OrganizationModel } from '../models/organization.model.js';
 import { deleteOrganizationAndContent } from '../utils/organizationCleanup.js';
 import { removeUserFromOrganizationProjects } from '../utils/projectMembership.js';
@@ -137,7 +138,7 @@ function fieldError(field: string, message: string) {
  *   deleted (409 OWNS_ORGANIZATIONS): they must make someone else an owner first, exactly as
  *   when leaving it.
  * - Every other organization: they leave it (taken off projects, tasks unassigned). Their
- *   comments stay and show as "Former member".
+ *   comments stay and show as "Former member". Their own notifications are deleted.
  */
 export async function deleteMe(req: Request, res: Response) {
   const { email, password } = res.locals.validated.body as DeleteAccountInput;
@@ -182,6 +183,8 @@ export async function deleteMe(req: Request, res: Response) {
       await removeUserFromOrganizationProjects(m.organization, user._id, session);
     }
     await MembershipModel.deleteMany({ user: user._id }, { session });
+    // Their own inbox. Notifications they caused for others keep working: names are copied in.
+    await NotificationModel.deleteMany({ user: user._id }, { session });
     await UserModel.deleteOne({ _id: user._id }, { session });
   });
 

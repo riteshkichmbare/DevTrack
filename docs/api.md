@@ -796,9 +796,36 @@ Events handled:
 | `pull_request` | Stores the pull request's latest state (open / closed / merged, draft, branches). An event older than the stored copy (GitHub's `updated_at`) does not overwrite it. Links mentioned tasks. |
 | `pull_request_review` | Keeps each reviewer's latest approve / request-changes review. `reviewDecision`: `changes_requested` if anyone requests changes, else `approved` if anyone approved, else `none`. Comment-only reviews change nothing; a dismissed review is removed. |
 
-An installation is ignored until it is **connected** to a DevTrack organization. Until the "Connect GitHub" flow is built, connect it in development with `npm run github:connect -- <installationId> <organization-slug> [--seed]` (run without arguments to list both).
+An installation is ignored until it is **connected** to a DevTrack organization, with the "Connect GitHub" flow below. In development you can also connect one directly with `npm run github:connect -- <installationId> <organization-slug> [--seed]` (run without arguments to list both).
 
 Links are only added, never removed: editing a key out of a pull request title keeps the existing link.
+
+### Connect GitHub
+
+GitHub App settings this needs: **Request user authorization (OAuth) during installation** turned on, a client secret, and the **Callback URL** set to `<frontend origin>/api/v1/github/callback` in development (through the Vite proxy, so the login cookie is sent; e.g. `http://localhost:5173/api/v1/github/callback`) or the backend's URL in production. Server settings: `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_PRIVATE_KEY`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`.
+
+| Endpoint | Who | Response |
+|---|---|---|
+| POST `/organizations/:orgId/github/install` | owner, admin | `200 { "url" }`: send the browser there. The URL carries a signed `state` (organization, user; 15 minutes), also kept in a 15-minute httpOnly cookie because GitHub can come back without it when the app is already installed. `503 GITHUB_NOT_CONFIGURED` without the settings above. |
+| GET `/github/callback` | the browser, sent by GitHub | Redirects to the frontend (see below). |
+| GET `/organizations/:orgId/github` | any member | `200 { "configured", "installations": [{ "installationId", "account": { "id", "login", "type" } \| null, "status", "repositorySelection", "connectedAt" }], "repositories": [{ "id", "installationId", "name", "fullName", "private", "htmlUrl", "defaultBranch" }] }` |
+| DELETE `/organizations/:orgId/github/installations/:installationId` | owner, admin | `200 { "disconnected": true }`. New activity is ignored from then on; saved commits, pull requests and task links stay. `404` if this organization doesn't have that installation. The app stays installed on GitHub. |
+
+The callback never trusts the `installation_id` in the address on its own. It checks the state, that the same user is still logged in and still an owner or admin, then swaps GitHub's one-time `code` for the user's token and asks GitHub (`GET /user/installations`) whether that user can access the installation. The user token is not stored. An installation connected to another organization is refused (unless it was uninstalled).
+
+Where the callback sends the browser:
+
+| Redirect | When |
+|---|---|
+| `/app/o/<orgId>/settings?github=connected` | Connected; repositories saved. |
+| `…/settings?github=requested` | A GitHub organization member asked its admins to approve the install. |
+| `…/settings?github_error=forbidden_installation` | GitHub says this user can't access that installation. |
+| `…/settings?github_error=already_connected` | Another DevTrack organization has it. |
+| `…/settings?github_error=wrong_user` / `login_required` / `forbidden` | A different user, nobody, or someone no longer an owner or admin finished the flow. |
+| `…/settings?github_error=unverified` | No `code`: user authorization during installation is off in the GitHub App. |
+| `…/settings?github_error=github_failed` / `not_configured` | GitHub API error, or the server lost its settings. |
+| `/app?github_error=invalid_state` | Missing, tampered or expired state. |
+| `/app?github=updated` | The repository selection was changed on GitHub without starting from DevTrack (webhooks update the list). |
 
 ### A task's GitHub activity
 
@@ -824,3 +851,53 @@ Links are only added, never removed: editing a key out of a pull request title k
   }]
 }
 ```
+
+## Notifications
+
+The logged-in user's own notifications, across all their organizations, newest first. Created when:
+
+| Type | Who is notified | Email by default |
+|---|---|---|
+| `task_assigned` | the new assignee (on create or reassignment) | on (`assigned`) |
+| `task_commented` | the task's assignee and creator | on (`comments`) |
+| `task_status_changed` | the assignee | off (`statusChanges`) |
+| `pr_merged`, `pr_changes_requested` | assignees of the tasks the pull request is linked to | off (`pullRequests`) |
+| `invited_to_org` | the invited person, only if they already have an account. No link: the invitation email has it | never (the invitation email is always sent) |
+| `added_to_project` | new project members | off (`projectAdded`) |
+
+Nobody is notified about their own action. A notification or email failure never fails the request that caused it. Notifications are deleted after 90 days.
+
+| Endpoint | Response |
+|---|---|
+| GET `/notifications?limit=20&before=<id>` | `200 { "notifications": Notification[], "unreadCount", "nextCursor" }`. `limit` 1–50; pass `nextCursor` as `before` for older ones. |
+| GET `/notifications/unread-count` | `200 { "unreadCount" }` |
+| POST `/notifications/:notificationId/read` | `200 { "notification", "unreadCount" }`. `404` for someone else's. |
+| POST `/notifications/read-all` | `200 { "updated", "unreadCount": 0 }` |
+| GET `/notifications/settings` | `200 { "email": { "assigned", "comments", "statusChanges", "pullRequests", "projectAdded" } }` (booleans) |
+| PATCH `/notifications/settings` | Body `{ "email": { "statusChanges": true } }` (any subset). Unknown keys: `400`. |
+
+```json
+{
+  "id": "…", "type": "task_assigned",
+  "message": "Priya Mehta assigned you WEB-12: Fix the navbar",
+  "excerpt": null,
+  "link": "/app/o/<orgId>/projects/<projectId>/board?task=<taskId>",
+  "organizationId": "…", "organizationName": "Acme Labs",
+  "read": false, "createdAt": "2026-12-30T09:00:00.000Z"
+}
+```
+
+### Email delivery
+
+`BREVO_API_KEY` set: emails go through Brevo's web API (needed on Render's free tier, which blocks SMTP ports 465 and 587). Otherwise `SMTP_HOST` set: SMTP (e.g. Brevo `smtp-relay.brevo.com:587`). Neither: the email is printed to the backend console. The sender is `EMAIL_FROM`, which must be an address verified in Brevo.
+
+## Announcements
+
+| Endpoint | Who | Notes |
+|---|---|---|
+| POST `/organizations/:orgId/announcements` | owner, admin | To everyone in the organization except the sender. |
+| POST `/organizations/:orgId/projects/:projectId/announcements` | owner, admin, the project manager who leads it | To the project's members except the sender. `409 PROJECT_ARCHIVED` on an archived project. |
+
+Body `{ "subject": "…" (1–150), "body": "…" (1–5000) }` (trimmed; unknown keys: `400`). Response `201 { "announcement": { "id", "subject", "recipientCount" } }`. At most 5 per sender per hour: `429 TOO_MANY_ANNOUNCEMENTS`.
+
+Each recipient gets an `announcement` notification ("Priya Mehta announced to Website: Release moved", with the start of the message; it opens the project or the dashboard) and an email with the whole message, unless they turned off **Announcements** (`email.announcements`, on by default). The email's subject is `[<organization or project>] <subject>`, its sender shows as "<name> via DevTrack" from the `EMAIL_FROM` address, and replies go to the sender (Reply-To).

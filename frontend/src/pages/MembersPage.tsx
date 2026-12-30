@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { UserPlus } from 'lucide-react';
+import { Megaphone, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -11,6 +11,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { FormError } from '@/components/FormError';
 import { InviteMemberDialog } from '@/components/InviteMemberDialog';
 import { PendingInvitations } from '@/components/PendingInvitations';
+import { SendAnnouncementDialog } from '@/components/SendAnnouncementDialog';
 import { useAuth } from '@/hooks/useAuth';
 import { useCurrentOrg } from '@/hooks/useCurrentOrg';
 import { useMembers, useRemoveMember, useUpdateMemberRole } from '@/hooks/useMembers';
@@ -32,6 +33,7 @@ export function MembersPage() {
   const removeMember = useRemoveMember(orgId!);
 
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [announceOpen, setAnnounceOpen] = useState(false);
   const [toRemove, setToRemove] = useState<Member | null>(null);
   const [selfRoleChange, setSelfRoleChange] = useState<PendingRoleChange | null>(null);
 
@@ -64,10 +66,16 @@ export function MembersPage() {
           </p>
         </div>
         {canManage && (
-          <Button onClick={() => setInviteOpen(true)}>
-            <UserPlus />
-            Invite people
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setAnnounceOpen(true)}>
+              <Megaphone />
+              Send announcement
+            </Button>
+            <Button onClick={() => setInviteOpen(true)}>
+              <UserPlus />
+              Invite people
+            </Button>
+          </div>
         )}
       </div>
 
@@ -170,6 +178,7 @@ export function MembersPage() {
       )}
 
       <InviteMemberDialog orgId={org.id} orgName={org.name} open={inviteOpen} onOpenChange={setInviteOpen} />
+      <SendAnnouncementDialog orgId={org.id} audience={org.name} open={announceOpen} onOpenChange={setAnnounceOpen} />
 
       <ConfirmDialog
         open={Boolean(toRemove)}

@@ -4,6 +4,10 @@ import { CommitModel } from '../models/commit.model.js';
 import { GithubInstallationModel } from '../models/githubInstallation.model.js';
 import { PullRequestModel, type PullRequestDocument, type ReviewDecision } from '../models/pullRequest.model.js';
 import { RepositoryModel, type RepositoryDocument } from '../models/repository.model.js';
+import { ProjectModel } from '../models/project.model.js';
+import { TaskModel } from '../models/task.model.js';
+import { TaskLinkModel } from '../models/taskLink.model.js';
+import { notify, taskKey, taskLink } from './notify.js';
 import { linkMentionedTasks } from './taskKeys.js';
 
 /**
@@ -36,7 +40,7 @@ const repositorySchema = z.object({
   html_url: z.string().optional(),
   default_branch: z.string().optional(),
 });
-type RepositoryPayload = z.infer<typeof repositorySchema>;
+export type RepositoryPayload = z.infer<typeof repositorySchema>;
 
 const installationSchema = z.object({
   id: z.number(),
@@ -81,7 +85,7 @@ async function saveInstallation(installation: z.infer<typeof installationSchema>
   );
 }
 
-async function saveRepositories(installationId: number, organization: Types.ObjectId | null, repos: RepositoryPayload[]) {
+export async function saveRepositories(installationId: number, organization: Types.ObjectId | null, repos: RepositoryPayload[]) {
   if (repos.length === 0) return;
   await RepositoryModel.bulkWrite(
     repos.map((repo) => ({
@@ -106,7 +110,7 @@ async function saveRepositories(installationId: number, organization: Types.Obje
   );
 }
 
-async function markRepositoriesRemoved(filter: Record<string, unknown>) {
+export async function markRepositoriesRemoved(filter: Record<string, unknown>) {
   await RepositoryModel.updateMany({ ...filter, removedAt: null }, { $set: { removedAt: new Date() } });
 }
 
@@ -280,8 +284,31 @@ async function savePullRequest(context: Context, pr: PullRequestPayload): Promis
 
 const pullRequestEventSchema = z.object({ action: z.string(), pull_request: pullRequestSchema });
 
+/** Tells the assignees of the tasks a pull request is linked to. */
+async function notifyLinkedTasks(pr: PullRequestDocument, type: 'pr_merged' | 'pr_changes_requested') {
+  const links = await TaskLinkModel.find({ organization: pr.organization, kind: 'pull_request', target: pr._id }).select('task');
+  if (links.length === 0) return;
+  const tasks = await TaskModel.find({ _id: { $in: links.map((l) => l.task) }, organization: pr.organization, assignee: { $ne: null } });
+  const projects = await ProjectModel.find({ _id: { $in: tasks.map((t) => t.project) } }).select('key name');
+  const projectById = new Map(projects.map((p) => [String(p._id), p]));
+
+  for (const task of tasks) {
+    const project = projectById.get(String(task.project));
+    if (!project) continue;
+    await notify({
+      type,
+      recipients: [task.assignee],
+      organization: pr.organization,
+      task: task._id,
+      project: project._id,
+      data: { taskKey: taskKey(project, task), taskTitle: task.title, projectName: project.name, prNumber: pr.number, prTitle: pr.title },
+      link: taskLink(pr.organization, project._id, task._id),
+    });
+  }
+}
+
 async function onPullRequest(payload: unknown): Promise<EventResult> {
-  const { pull_request: pr } = pullRequestEventSchema.parse(payload);
+  const { action, pull_request: pr } = pullRequestEventSchema.parse(payload);
   const context = await resolveContext(payload);
   if (!context) return { status: 'ignored', reason: NOT_CONNECTED };
 
@@ -291,6 +318,8 @@ async function onPullRequest(payload: unknown): Promise<EventResult> {
     saved.body,
     saved.headRef,
   ]);
+  // Each delivery is handled once (webhook receipts), so a merge notifies once.
+  if (action === 'closed' && pr.merged) await notifyLinkedTasks(saved, 'pr_merged');
   return { status: 'processed', details: { pullRequest: saved.number, linkedTasks } };
 }
 
@@ -330,6 +359,7 @@ async function onPullRequestReview(payload: unknown): Promise<EventResult> {
     }
 
     await PullRequestModel.updateOne({ _id: saved._id }, { $set: { reviews: next, reviewDecision: reviewDecision(next) } });
+    if (action === 'submitted' && state === 'changes_requested') await notifyLinkedTasks(saved, 'pr_changes_requested');
   }
   return { status: 'processed', details: { pullRequest: saved.number } };
 }
