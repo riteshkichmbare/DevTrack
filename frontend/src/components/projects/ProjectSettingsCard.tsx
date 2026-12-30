@@ -1,3 +1,5 @@
+import { useCurrentOrg } from '@/hooks/useCurrentOrg';
+import { orgPath } from '@/lib/paths';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Controller, useForm } from 'react-hook-form';
@@ -124,6 +126,7 @@ function EditProjectForm({ orgId, project }: { orgId: string; project: Project }
 
 function DangerZone({ orgId, project, canDelete }: Props) {
   const navigate = useNavigate();
+  const { orgSlug } = useCurrentOrg();
   const archiveMutation = useArchiveProject(orgId, project.id);
   const deleteMutation = useDeleteProject(orgId, project.id);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -142,7 +145,7 @@ function DangerZone({ orgId, project, canDelete }: Props) {
     try {
       await deleteMutation.mutateAsync();
       toast.success(`Deleted ${project.name}`);
-      navigate(`/app/o/${orgId}/projects`, { replace: true });
+      navigate(orgPath(orgSlug, 'projects'), { replace: true });
     } catch (err) {
       toast.error(getErrorMessage(err));
       setConfirmOpen(false);

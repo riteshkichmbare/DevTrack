@@ -1,3 +1,5 @@
+import { useCurrentOrg } from '@/hooks/useCurrentOrg';
+import { projectPath } from '@/lib/paths';
 import { Link } from 'react-router-dom';
 import { Archive, Crown, Users } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -6,10 +8,11 @@ import { solidTone } from '@/lib/colors';
 import { cn } from '@/lib/utils';
 import type { Project } from '@/types/project';
 
-export function ProjectCard({ orgId, project }: { orgId: string; project: Project }) {
+export function ProjectCard({ project }: { orgId: string; project: Project }) {
+  const { orgSlug } = useCurrentOrg();
   return (
     <Link
-      to={`/app/o/${orgId}/projects/${project.id}`}
+      to={projectPath(orgSlug, project.key)}
       className="group rounded-2xl focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
     >
       <Card className="lift h-full group-hover:ring-primary/30">

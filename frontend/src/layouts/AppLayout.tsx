@@ -11,6 +11,8 @@ import { UserMenu } from '@/components/UserMenu';
 import { NotificationBell } from '@/components/NotificationBell';
 import { OrgSwitcher } from '@/components/OrgSwitcher';
 import { useProjects } from '@/hooks/useProjects';
+import { useOrganizations } from '@/hooks/useOrganizations';
+import { boardPath, orgPath } from '@/lib/paths';
 import { useAuth } from '@/hooks/useAuth';
 import { initials } from '@/lib/initials';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -25,7 +27,7 @@ const linkClass = ({ isActive }: { isActive: boolean }) =>
 const MAX_SIDEBAR_PROJECTS = 6;
 
 /** Quick links to the organization's active projects, each with its own colour dot. */
-function SidebarProjects({ orgId }: { orgId: string }) {
+function SidebarProjects({ orgId, orgSlug }: { orgId: string; orgSlug: string }) {
   const { data } = useProjects(orgId, { status: 'active', mine: false });
   if (!data || data.length === 0) return null;
   const shown = data.slice(0, MAX_SIDEBAR_PROJECTS);
@@ -36,13 +38,13 @@ function SidebarProjects({ orgId }: { orgId: string }) {
         Boards
       </h2>
       {shown.map((p) => (
-        <NavLink key={p.id} to={`/app/o/${orgId}/projects/${p.id}/board`} className={linkClass}>
+        <NavLink key={p.id} to={boardPath(orgSlug, p.key)} className={linkClass}>
           <span className={cn('size-2.5 shrink-0 rounded-full', solidTone(p.key))} aria-hidden />
           <span className="truncate">{p.name}</span>
         </NavLink>
       ))}
       {data.length > shown.length && (
-        <Link to={`/app/o/${orgId}/projects`} className="px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground">
+        <Link to={orgPath(orgSlug, 'projects')} className="px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground">
           All {data.length} projects
         </Link>
       )}
@@ -77,16 +79,18 @@ function ProfileLink() {
 }
 
 /** Logo, organization switcher and navigation: the sidebar on wide screens, a slide-out menu on phones. */
-function SidebarContent({ orgId }: { orgId: string | undefined }) {
-  const lastOrgId = getLastOrgId();
+function SidebarContent({ org }: { org: { id: string; slug: string } | undefined }) {
+  const orgId = org?.id;
+  const { data: orgs } = useOrganizations();
+  const lastOrg = orgs?.find((o) => o.id === getLastOrgId());
 
   // Risk Radar, Assistant... are added here as modules are built.
   const navItems = orgId
     ? [
-        { to: `/app/o/${orgId}`, label: 'Dashboard', icon: LayoutDashboard, end: true },
-        { to: `/app/o/${orgId}/projects`, label: 'Projects', icon: FolderKanban, end: false },
-        { to: `/app/o/${orgId}/members`, label: 'Members', icon: Users, end: false },
-        { to: `/app/o/${orgId}/settings`, label: 'Organization', icon: Settings, end: false },
+        { to: orgPath(org!.slug), label: 'Dashboard', icon: LayoutDashboard, end: true },
+        { to: orgPath(org!.slug, 'projects'), label: 'Projects', icon: FolderKanban, end: false },
+        { to: orgPath(org!.slug, 'members'), label: 'Members', icon: Users, end: false },
+        { to: orgPath(org!.slug, 'settings'), label: 'Organization', icon: Settings, end: false },
       ]
     : [];
 
@@ -103,22 +107,24 @@ function SidebarContent({ orgId }: { orgId: string | undefined }) {
             {label}
           </NavLink>
         ))}
-        {!orgId && lastOrgId && (
-          <Link to={`/app/o/${lastOrgId}`} className={linkClass({ isActive: false })}>
+        {!orgId && lastOrg && (
+          <Link to={orgPath(lastOrg.slug)} className={linkClass({ isActive: false })}>
             <ArrowLeft className="size-4" />
             Back to dashboard
           </Link>
         )}
       </nav>
-      {orgId && <SidebarProjects orgId={orgId} />}
+      {org && <SidebarProjects orgId={org.id} orgSlug={org.slug} />}
       <ProfileLink />
     </>
   );
 }
 
 export function AppLayout() {
-  // The layout sits above the /o/:orgId route, so read the id from the URL directly.
-  const orgId = useMatch('/app/o/:orgId/*')?.params.orgId;
+  // The layout sits above the /:orgSlug route, so find the organization from the URL directly.
+  const orgSlug = useMatch('/app/:orgSlug/*')?.params.orgSlug?.toLowerCase();
+  const { data: orgs } = useOrganizations();
+  const currentOrg = orgs?.find((o) => o.slug === orgSlug);
   const { pathname } = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -128,13 +134,13 @@ export function AppLayout() {
   return (
     <div className="flex min-h-screen bg-background">
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col gap-5 overflow-y-auto border-r border-sidebar-border bg-sidebar p-4 md:flex">
-        <SidebarContent orgId={orgId} />
+        <SidebarContent org={currentOrg} />
       </aside>
 
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
         <SheetContent side="left" className="w-72 gap-5 bg-sidebar p-4" aria-describedby={undefined}>
           <SheetTitle className="sr-only">Menu</SheetTitle>
-          <SidebarContent orgId={orgId} />
+          <SidebarContent org={currentOrg} />
         </SheetContent>
       </Sheet>
 

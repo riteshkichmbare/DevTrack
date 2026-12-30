@@ -24,5 +24,5 @@ export function AppHome() {
 
   const lastId = getLastOrgId();
   const target = orgs.find((o) => o.id === lastId) ?? orgs[0]!;
-  return <Navigate to={`/app/o/${target.id}`} replace />;
+  return <Navigate to={`/app/${target.slug}`} replace />;
 }

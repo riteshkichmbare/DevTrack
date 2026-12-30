@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { useProjectIdParam } from '@/components/ProjectKeyRoute';
+import { OBJECT_ID, orgPath, projectPath } from '@/lib/paths';
 import {
   closestCenter,
   DndContext,
@@ -57,12 +59,13 @@ function findColumn(columns: Columns, id: string): TaskStatus | undefined {
 }
 
 export function BoardPage() {
-  const { org, orgId } = useCurrentOrg();
-  const { projectId } = useParams<{ projectId: string }>();
+  const { org, orgId, orgSlug } = useCurrentOrg();
+  const projectId = useProjectIdParam();
   const { user } = useAuth();
   const [params, setParams] = useSearchParams();
   const filters = readFilters(params);
-  const openTaskId = params.get('task');
+  // ?task= holds the task key (WEB-12); old links have the task id, which still works.
+  const taskParam = params.get('task');
 
   const projectQuery = useProject(orgId!, projectId);
   const tasksQuery = useProjectTasks(orgId!, projectId);
@@ -79,6 +82,22 @@ export function BoardPage() {
   const waitingForCache = useRef(false);
 
   const tasksById = useMemo(() => new Map((tasks ?? []).map((t) => [t.id, t])), [tasks]);
+  const openTaskId =
+    (taskParam && (OBJECT_ID.test(taskParam) ? taskParam : tasks?.find((t) => t.key === taskParam.toUpperCase())?.id)) || null;
+
+  // Old links and notifications carry the task id: show the readable key in the address bar instead.
+  const openTaskKey = openTaskId ? tasksById.get(openTaskId)?.key : undefined;
+  useEffect(() => {
+    if (!taskParam || !openTaskKey || taskParam === openTaskKey) return;
+    setParams(
+      (p) => {
+        const next = new URLSearchParams(p);
+        next.set('task', openTaskKey);
+        return next;
+      },
+      { replace: true },
+    );
+  }, [taskParam, openTaskKey, setParams]);
 
   const visibleColumns = useMemo(() => {
     const columns = emptyColumns();
@@ -146,11 +165,11 @@ export function BoardPage() {
       if (Date.now() - lastDragEnd.current < 250) return; // the click that ends a drag is not an "open"
       setParams((p) => {
         const next = new URLSearchParams(p);
-        next.set('task', taskId);
+        next.set('task', tasksById.get(taskId)?.key ?? taskId);
         return next;
       });
     },
-    [setParams],
+    [setParams, tasksById],
   );
 
   const closeTask = useCallback(() => {
@@ -172,7 +191,7 @@ export function BoardPage() {
         <h1 className="text-xl font-semibold">Project not found</h1>
         <p className="text-sm text-muted-foreground">It may have been deleted, or it belongs to another organization.</p>
         <Button asChild>
-          <Link to={`/app/o/${orgId}/projects`}>Back to projects</Link>
+          <Link to={orgPath(orgSlug, 'projects')}>Back to projects</Link>
         </Button>
       </div>
     );
@@ -293,7 +312,7 @@ export function BoardPage() {
     <div className="-m-4 flex h-[calc(100dvh-3.5rem)] flex-col md:-m-8">
       <div className="flex flex-col gap-4 px-4 pt-5 pb-1 md:px-8 md:pt-7">
         <Link
-          to={`/app/o/${orgId}/projects/${project.id}`}
+          to={projectPath(orgSlug, project.key)}
           className="flex w-fit items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="size-4" /> Project overview
@@ -319,7 +338,7 @@ export function BoardPage() {
               tasks={tasks}
               activeAssignee={filters.assignee}
               onShowTasks={(userId) => setParams((p) => withFilter(p, 'assignee', userId), { replace: true })}
-              overviewHref={`/app/o/${orgId}/projects/${project.id}`}
+              overviewHref={projectPath(orgSlug, project.key)}
             />
             {canEdit && (
               <Button size="lg" onClick={() => setQuickAddColumn('todo')}>

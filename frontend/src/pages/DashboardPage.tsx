@@ -15,6 +15,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useCurrentOrg } from '@/hooks/useCurrentOrg';
 import { useTaskSummary } from '@/hooks/useTasks';
 import { useCountUp } from '@/lib/motion';
+import { orgPath } from '@/lib/paths';
 import { boardLink, type BoardView } from '@/lib/boardFilters';
 import { getErrorMessage } from '@/lib/errors';
 import { cn } from '@/lib/utils';
@@ -42,7 +43,7 @@ const CARDS: CardDef[] = [
 
 export function DashboardPage() {
   const { user } = useAuth();
-  const { org, orgId } = useCurrentOrg();
+  const { org, orgId, orgSlug } = useCurrentOrg();
   const summary = useTaskSummary(orgId!);
   const firstName = user?.name.split(' ')[0];
 
@@ -67,7 +68,7 @@ export function DashboardPage() {
       ) : (
         <div className="stagger-in grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {CARDS.map((card) => (
-            <SummaryCard key={card.metric} card={card} orgId={orgId!} summary={summary.data} />
+            <SummaryCard key={card.metric} card={card} orgSlug={orgSlug} summary={summary.data} />
           ))}
         </div>
       )}
@@ -79,7 +80,7 @@ export function DashboardPage() {
           <CardContent className="flex flex-wrap items-center justify-between gap-3 text-sm">
             <span>Create a project to start tracking tasks.</span>
             <Button asChild size="sm">
-              <Link to={`/app/o/${orgId}/projects`}>Go to projects</Link>
+              <Link to={orgPath(orgSlug, 'projects')}>Go to projects</Link>
             </Button>
           </CardContent>
         </Card>
@@ -92,7 +93,7 @@ export function DashboardPage() {
  * One number. It links to the board filtered to match: straight to the project when only one
  * has tasks for it, or through a short list of projects when several do.
  */
-function SummaryCard({ card, orgId, summary }: { card: CardDef; orgId: string; summary: TaskSummary | undefined }) {
+function SummaryCard({ card, orgSlug, summary }: { card: CardDef; orgSlug: string; summary: TaskSummary | undefined }) {
   const Icon = card.icon;
   const value = summary?.[card.metric];
   const projects = summary?.byProject.filter((p) => p[card.metric] > 0) ?? [];
@@ -134,7 +135,7 @@ function SummaryCard({ card, orgId, summary }: { card: CardDef; orgId: string; s
     const p = projects[0]!;
     return (
       <Link
-        to={boardLink(orgId, p.projectId, card.view, card.mine)}
+        to={boardLink(orgSlug, p.key, card.view, card.mine)}
         className="group rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         aria-label={`${card.label}: ${value}. Open the ${p.name} board`}
       >
@@ -156,7 +157,7 @@ function SummaryCard({ card, orgId, summary }: { card: CardDef; orgId: string; s
           <DropdownMenuLabel>{card.label} by project</DropdownMenuLabel>
           {projects.map((p) => (
             <DropdownMenuItem key={p.projectId} asChild>
-              <Link to={boardLink(orgId, p.projectId, card.view, card.mine)}>
+              <Link to={boardLink(orgSlug, p.key, card.view, card.mine)}>
                 <span className="font-mono text-xs text-muted-foreground">{p.key}</span>
                 <span className="truncate">{p.name}</span>
                 <span className="ml-auto tabular-nums text-muted-foreground">{p[card.metric]}</span>

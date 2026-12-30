@@ -1,3 +1,4 @@
+import { boardPath } from './paths';
 import { completedThisWeek, isOverdue } from './tasks';
 import { TASK_PRIORITIES, type Task, type TaskPriority } from '@/types/task';
 
@@ -70,8 +71,8 @@ export function matchesFilters(task: Task, f: BoardFilters, myUserId: string | u
 }
 
 /** Link to a project's board with a dashboard view (and optionally "assigned to me"). */
-export function boardLink(orgId: string, projectId: string, view: BoardView, mine = false): string {
+export function boardLink(orgSlug: string, projectKey: string, view: BoardView, mine = false): string {
   const params = new URLSearchParams({ view });
   if (mine) params.set('assignee', 'me');
-  return `/app/o/${orgId}/projects/${projectId}/board?${params}`;
+  return boardPath(orgSlug, projectKey, params);
 }

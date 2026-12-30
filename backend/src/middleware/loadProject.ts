@@ -2,6 +2,7 @@ import type { RequestHandler } from 'express';
 import { ProjectModel, type ProjectDocument } from '../models/project.model.js';
 import { ApiError } from '../utils/ApiError.js';
 import { canManageProject } from '../utils/projectPermissions.js';
+import { PROJECT_KEY_PATTERN } from '../utils/projectKey.js';
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -16,17 +17,22 @@ declare global {
 const OBJECT_ID = /^[a-f0-9]{24}$/i;
 
 /**
- * Loads :projectId, but ONLY from the organization in the URL (req.organization, checked by
+ * Loads :projectId (an id or a project key), but ONLY from the organization in the URL (req.organization, checked by
  * requireOrgMember). A project id from another organization is simply "not found", even when
  * the user is a member of the organization in the URL. Must run after requireOrgMember.
  */
 export const loadProject: RequestHandler = async (req, _res, next) => {
   const { projectId } = req.params;
-  if (typeof projectId !== 'string' || !OBJECT_ID.test(projectId)) {
+  // :projectId is the id, or the project key (WEB) for readable links such as /app/acme/projects/WEB.
+  const byKey = typeof projectId === 'string' && PROJECT_KEY_PATTERN.test(projectId.toUpperCase());
+  if (typeof projectId !== 'string' || (!OBJECT_ID.test(projectId) && !byKey)) {
     return next(ApiError.notFound('Project not found'));
   }
 
-  const project = await ProjectModel.findOne({ _id: projectId, organization: req.organization!._id });
+  const organization = req.organization!._id;
+  const project = OBJECT_ID.test(projectId)
+    ? await ProjectModel.findOne({ _id: projectId, organization })
+    : await ProjectModel.findOne({ key: projectId.toUpperCase(), organization });
   if (!project) return next(ApiError.notFound('Project not found'));
 
   req.project = project;

@@ -22,6 +22,8 @@ import { NO_LEAD, createProjectSchema, toLeadId, type CreateProjectFormValues } 
 import { applyServerFieldErrors } from '@/lib/serverErrors';
 import { ApiRequestError } from '@/services/api';
 import { suggestProjectKey } from '@/services/projects';
+import { useCurrentOrg } from '@/hooks/useCurrentOrg';
+import { projectPath } from '@/lib/paths';
 
 type Props = { orgId: string; open: boolean; onOpenChange: (open: boolean) => void };
 
@@ -43,6 +45,7 @@ function CreateProjectForm({ orgId, onDone }: { orgId: string; onDone: () => voi
   const navigate = useNavigate();
   const { user } = useAuth();
   const members = useOrgMembers(orgId);
+  const { orgSlug } = useCurrentOrg();
   const createMutation = useCreateProject(orgId);
   const [formError, setFormError] = useState<string | null>(null);
   // Once the user types their own key, stop replacing it with suggestions.
@@ -90,7 +93,7 @@ function CreateProjectForm({ orgId, onDone }: { orgId: string; onDone: () => voi
       });
       toast.success(`Created ${project.name}`);
       onDone();
-      navigate(`/app/o/${orgId}/projects/${project.id}`);
+      navigate(projectPath(orgSlug, project.key));
     } catch (err) {
       if (err instanceof ApiRequestError && err.status === 409) {
         setError('key', { type: 'server', message: err.message });

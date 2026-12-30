@@ -106,6 +106,7 @@ export function DeleteAccountDialog({
                   <li key={org.id} className="flex items-center justify-between gap-3">
                     <span className="truncate">{org.name}</span>
                     <Link
+                      // Only the id is known here; the old-style link redirects to the readable one.
                       to={`/app/o/${org.id}/members`}
                       onClick={() => onOpenChange(false)}
                       className="shrink-0 font-medium text-primary hover:underline"

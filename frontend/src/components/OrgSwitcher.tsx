@@ -47,7 +47,7 @@ export function OrgSwitcher({ currentOrgId }: { currentOrgId?: string }) {
         <DropdownMenuContent align="start" className="w-64">
           <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Organizations</DropdownMenuLabel>
           {orgs?.map((org) => (
-            <DropdownMenuItem key={org.id} onSelect={() => navigate(`/app/o/${org.id}`)}>
+            <DropdownMenuItem key={org.id} onSelect={() => navigate(`/app/${org.slug}`)}>
               <span className="flex size-6 shrink-0 items-center justify-center rounded bg-muted text-xs font-semibold">
                 {orgInitial(org.name)}
               </span>

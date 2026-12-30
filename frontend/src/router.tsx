@@ -6,6 +6,8 @@ import { GuestRoute } from './components/GuestRoute';
 import { AppHome } from './components/AppHome';
 import { OrgRoute } from './components/OrgRoute';
 import { RouteError } from './components/RouteError';
+import { LegacyOrgRedirect } from './components/LegacyOrgRedirect';
+import { ProjectKeyRoute } from './components/ProjectKeyRoute';
 
 /*
  * Every page is its own chunk, downloaded the first time it is opened (route `lazy`), so the
@@ -71,18 +73,27 @@ export const router = createBrowserRouter([
           // Picks an organization: onboarding, the last used one, or the first.
           { index: true, element: <AppHome /> },
           { path: 'settings/profile', lazy: pages.profile },
+          // Old id links (notifications, emails, bookmarks) are rewritten to readable ones.
+          { path: 'o/:orgId/*', element: <LegacyOrgRedirect /> },
           {
-            // Every organization page lives under /app/o/:orgId
-            path: 'o/:orgId',
+            // Every organization page lives under /app/:orgSlug (the organization's slug, e.g. acme-labs).
+            path: ':orgSlug',
             element: <OrgRoute />,
             children: [
               { index: true, lazy: pages.dashboard },
               { path: 'members', lazy: pages.members },
               { path: 'settings', lazy: pages.orgSettings },
               { path: 'projects', lazy: pages.projects },
-              { path: 'projects/:projectId', lazy: pages.projectDetail },
-              // ?task=<id> opens the task panel; ?q=&assignee=&priority=&label=&view= filter the board.
-              { path: 'projects/:projectId/board', lazy: pages.board },
+              {
+                // :projectKey is the project's key (WEB); ProjectKeyRoute finds the project.
+                path: 'projects/:projectKey',
+                element: <ProjectKeyRoute />,
+                children: [
+                  { index: true, lazy: pages.projectDetail },
+                  // ?task=<KEY-12> opens the task panel; ?q=&assignee=&priority=&label=&view= filter the board.
+                  { path: 'board', lazy: pages.board },
+                ],
+              },
             ],
           },
         ],

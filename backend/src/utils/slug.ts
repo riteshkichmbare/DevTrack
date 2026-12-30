@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 const MAX_SLUG_LENGTH = 40;
 
 /** Slugs that would clash with frontend routes such as /app/new or /app/settings. */
-export const RESERVED_SLUGS = new Set(['new', 'settings', 'admin', 'api', 'app', 'login', 'register', 'organizations', 'onboarding']);
+export const RESERVED_SLUGS = new Set(['o', 'new', 'settings', 'admin', 'api', 'app', 'login', 'register', 'organizations', 'onboarding']);
 
 /** "Café Project #1!" -> "cafe-project-1". Falls back to "org" if nothing usable is left. */
 export function slugify(name: string): string {

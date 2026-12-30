@@ -40,7 +40,7 @@ export function OnboardingPage() {
               submitLabel="Create and continue"
               onCreated={(org) => {
                 toast.success(`${org.name} is ready`);
-                navigate(`/app/o/${org.id}`, { replace: true });
+                navigate(`/app/${org.slug}`, { replace: true });
               }}
             />
           </CardContent>

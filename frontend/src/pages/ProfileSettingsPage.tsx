@@ -235,7 +235,7 @@ function OrganizationsCard() {
           {orgs.map((org) => (
             <li key={org.id}>
               <Link
-                to={`/app/o/${org.id}`}
+                to={`/app/${org.slug}`}
                 className="-mx-2 flex items-center gap-3 rounded-xl px-2 py-3 transition-colors hover:bg-muted"
               >
                 <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary-soft text-accent-foreground">

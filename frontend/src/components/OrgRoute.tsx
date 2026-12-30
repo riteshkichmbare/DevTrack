@@ -1,18 +1,17 @@
 import { useEffect } from 'react';
-import { Link, Outlet, useParams } from 'react-router-dom';
+import { Link, Outlet } from 'react-router-dom';
 import { Building2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { useOrganization } from '@/hooks/useOrganizations';
+import { useCurrentOrg } from '@/hooks/useCurrentOrg';
 import { setLastOrgId } from '@/lib/lastOrg';
 import { getErrorMessage } from '@/lib/errors';
 import { ApiRequestError } from '@/services/api';
 import { FullPageLoader } from './FullPageLoader';
 import { FormError } from './FormError';
 
-/** Wraps /app/o/:orgId. Loads the organization; non-members get a "not found" screen. */
+/** Wraps /app/:orgSlug. Loads the organization; non-members get a "not found" screen. */
 export function OrgRoute() {
-  const { orgId } = useParams<{ orgId: string }>();
-  const { data: org, isLoading, error } = useOrganization(orgId);
+  const { org, isLoading, error, notFound } = useCurrentOrg();
 
   useEffect(() => {
     if (org) setLastOrgId(org.id);
@@ -20,7 +19,7 @@ export function OrgRoute() {
 
   if (isLoading) return <FullPageLoader />;
 
-  if (error instanceof ApiRequestError && error.status === 404) {
+  if (notFound || (error instanceof ApiRequestError && error.status === 404)) {
     return (
       <div className="mx-auto flex max-w-md flex-col items-center gap-4 py-20 text-center">
         <Building2 className="size-10 text-muted-foreground" />

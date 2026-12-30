@@ -21,7 +21,7 @@ export function CreateOrganizationDialog({ open, onOpenChange }: Props) {
             onCreated={(org) => {
               onOpenChange(false);
               toast.success(`Created ${org.name}`);
-              navigate(`/app/o/${org.id}`);
+              navigate(`/app/${org.slug}`);
             }}
           />
         )}

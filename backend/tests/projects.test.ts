@@ -180,6 +180,28 @@ describe('GET /projects', () => {
   });
 });
 
+describe('GET /projects/:projectKey (readable links)', () => {
+  it('finds a project by its key, in any letter case, only inside the organization in the URL', async () => {
+    const { alice, url } = await team();
+    const web = await createProject(alice.agent, url, { name: 'Website', key: 'WEB' });
+
+    const upper = await alice.agent.get(`${url}/WEB`);
+    const lower = await alice.agent.get(`${url}/web`);
+    expect(upper.status).toBe(200);
+    expect(upper.body.data.project.id).toBe(web.id);
+    expect(lower.body.data.project.id).toBe(web.id);
+
+    expect((await alice.agent.get(`${url}/NOPE`)).status).toBe(404);
+    expect((await alice.agent.get(`${url}/not-a-key!`)).status).toBe(404);
+
+    // The same key in another organization is not reachable through this one.
+    const bob = await signUp(app, 'Bob');
+    const other = await createOrg(bob.agent, 'Other Org');
+    await createProject(bob.agent, `/api/v1/organizations/${other.id}/projects`, { name: 'Bob Site', key: 'BOB' });
+    expect((await alice.agent.get(`${url}/BOB`)).status).toBe(404);
+  });
+});
+
 describe('PATCH /projects/:projectId', () => {
   it('lets the owner rename, change the description and set the lead', async () => {
     const { alice, pat, url } = await team();

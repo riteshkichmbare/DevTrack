@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link } from 'react-router-dom';
+import { useProjectIdParam } from '@/components/ProjectKeyRoute';
+import { boardPath, orgPath } from '@/lib/paths';
 import { Archive, ArrowLeft, Crown, FolderKanban, FolderX, Megaphone } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -20,11 +22,11 @@ import { ApiRequestError } from '@/services/api';
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 
 export function ProjectDetailPage() {
-  const { org, orgId } = useCurrentOrg();
-  const { projectId } = useParams<{ projectId: string }>();
+  const { org, orgId, orgSlug } = useCurrentOrg();
+  const projectId = useProjectIdParam();
   const { data: project, isLoading, error } = useProject(orgId!, projectId);
   const [announceOpen, setAnnounceOpen] = useState(false);
-  const backLink = `/app/o/${orgId}/projects`;
+  const backLink = orgPath(orgSlug, 'projects');
 
   if (!org || isLoading) return <FullPageLoader />;
 
@@ -78,7 +80,7 @@ export function ProjectDetailPage() {
               </Button>
             )}
             <Button asChild>
-              <Link to={`/app/o/${orgId}/projects/${project.id}/board`}>
+              <Link to={boardPath(orgSlug, project.key)}>
                 <FolderKanban />
                 Open board
               </Link>

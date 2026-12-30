@@ -180,7 +180,7 @@ function AnswerActions({ token, invitation }: { token: string; invitation: Invit
           acceptMutation.mutate(undefined, {
             onSuccess: (org) => {
               toast.success(`You joined ${org.name}`);
-              navigate(`/app/o/${org.id}`, { replace: true });
+              navigate(`/app/${org.slug}`, { replace: true });
             },
           })
         }
