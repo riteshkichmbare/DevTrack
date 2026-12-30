@@ -625,6 +625,26 @@
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-8px); }
 }
+/* Landing footer: a soft accent glow and an oversized wordmark that fades into the edge. */
+.site-footer {
+  background:
+    radial-gradient(36rem 18rem at 50% 115%, color-mix(in oklab, var(--primary) 14%, transparent), transparent 70%),
+    var(--background);
+}
+.footer-wordmark {
+  font-size: clamp(4.5rem, 19vw, 15rem);
+  margin-bottom: -0.16em;
+  background: linear-gradient(100deg, var(--primary), #8b5cf6 55%, #ec4899);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  opacity: 0.16;
+  -webkit-mask-image: linear-gradient(to bottom, #000 35%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 35%, transparent 100%);
+}
+.dark .footer-wordmark {
+  opacity: 0.22;
+}
 .cta-panel {
   background:
     radial-gradient(30rem 16rem at 90% -10%, rgb(236 72 153 / 0.45), transparent 70%),
