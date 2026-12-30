@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FieldError } from '@/components/FieldError';
 import { FormError } from '@/components/FormError';
+import { EmailNotificationsCard } from '@/components/EmailNotificationsCard';
 import { useAuth, useUpdateProfile } from '@/hooks/useAuth';
 import { profileSchema, type ProfileFormValues } from '@/lib/validation';
 import { getErrorMessage } from '@/lib/errors';
@@ -104,6 +105,8 @@ export function ProfileSettingsPage() {
           </Button>
         </CardContent>
       </Card>
+
+      <EmailNotificationsCard />
     </div>
   );
 }

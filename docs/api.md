@@ -809,3 +809,42 @@ Where the callback sends the browser:
   }]
 }
 ```
+
+## Notifications
+
+The logged-in user's own notifications, across all their organizations, newest first. Created when:
+
+| Type | Who is notified | Email by default |
+|---|---|---|
+| `task_assigned` | the new assignee (on create or reassignment) | on (`assigned`) |
+| `task_commented` | the task's assignee and creator | on (`comments`) |
+| `task_status_changed` | the assignee | off (`statusChanges`) |
+| `pr_merged`, `pr_changes_requested` | assignees of the tasks the pull request is linked to | off (`pullRequests`) |
+| `invited_to_org` | the invited person, only if they already have an account. No link: the invitation email has it | never (the invitation email is always sent) |
+| `added_to_project` | new project members | off (`projectAdded`) |
+
+Nobody is notified about their own action. A notification or email failure never fails the request that caused it. Notifications are deleted after 90 days.
+
+| Endpoint | Response |
+|---|---|
+| GET `/notifications?limit=20&before=<id>` | `200 { "notifications": Notification[], "unreadCount", "nextCursor" }`. `limit` 1–50; pass `nextCursor` as `before` for older ones. |
+| GET `/notifications/unread-count` | `200 { "unreadCount" }` |
+| POST `/notifications/:notificationId/read` | `200 { "notification", "unreadCount" }`. `404` for someone else's. |
+| POST `/notifications/read-all` | `200 { "updated", "unreadCount": 0 }` |
+| GET `/notifications/settings` | `200 { "email": { "assigned", "comments", "statusChanges", "pullRequests", "projectAdded" } }` (booleans) |
+| PATCH `/notifications/settings` | Body `{ "email": { "statusChanges": true } }` (any subset). Unknown keys: `400`. |
+
+```json
+{
+  "id": "…", "type": "task_assigned",
+  "message": "Priya Mehta assigned you WEB-12: Fix the navbar",
+  "excerpt": null,
+  "link": "/app/o/<orgId>/projects/<projectId>/board?task=<taskId>",
+  "organizationId": "…", "organizationName": "Acme Labs",
+  "read": false, "createdAt": "2026-12-30T09:00:00.000Z"
+}
+```
+
+### Email delivery
+
+`BREVO_API_KEY` set: emails go through Brevo's web API (needed on Render's free tier, which blocks SMTP ports 465 and 587). Otherwise `SMTP_HOST` set: SMTP (e.g. Brevo `smtp-relay.brevo.com:587`). Neither: the email is printed to the backend console. The sender is `EMAIL_FROM`, which must be an address verified in Brevo.
