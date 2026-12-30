@@ -14,12 +14,18 @@ function GoogleLogo() {
   );
 }
 
-/** "Continue with Google" button plus an "or" divider above the email form. */
+/** An "or" divider plus the "Continue with Google" button, shown below the email form. */
 export function GoogleSignIn() {
   const [redirecting, setRedirecting] = useState(false);
 
   return (
     <>
+      <div className="flex items-center gap-3 text-xs uppercase text-muted-foreground">
+        <span className="h-px flex-1 bg-border" />
+        or
+        <span className="h-px flex-1 bg-border" />
+      </div>
+
       <Button
         asChild
         variant="outline"
@@ -32,12 +38,6 @@ export function GoogleSignIn() {
           Continue with Google
         </a>
       </Button>
-
-      <div className="flex items-center gap-3 text-xs uppercase text-muted-foreground">
-        <span className="h-px flex-1 bg-border" />
-        or
-        <span className="h-px flex-1 bg-border" />
-      </div>
     </>
   );
 }

@@ -72,8 +72,6 @@ export function RegisterPage() {
       <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
         <FormError message={formError} />
 
-        <GoogleSignIn />
-
         <div className="flex flex-col gap-2">
           <Label htmlFor="name">Full name</Label>
           <Input
@@ -133,6 +131,8 @@ export function RegisterPage() {
           {isSubmitting && <Loader2 className="animate-spin" />}
           {isSubmitting ? 'Creating account…' : 'Create account'}
         </Button>
+
+        <GoogleSignIn />
       </form>
     </AuthCard>
   );

@@ -70,8 +70,6 @@ export function LoginPage() {
       <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
         <FormError message={formError} />
 
-        <GoogleSignIn />
-
         <div className="flex flex-col gap-2">
           <Label htmlFor="email">Email</Label>
           <Input
@@ -110,6 +108,8 @@ export function LoginPage() {
           {isSubmitting && <Loader2 className="animate-spin" />}
           {isSubmitting ? 'Logging in…' : 'Log in'}
         </Button>
+
+        <GoogleSignIn />
       </form>
     </AuthCard>
   );
