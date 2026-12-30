@@ -1,4 +1,5 @@
 import { useState, type MouseEvent } from 'react';
+import { useAppear, useCountUp } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 import { ChartTooltip, percent, Swatch, useElementWidth } from './ChartTooltip';
 
@@ -22,6 +23,7 @@ const RING_OUTER = 104;
  * Length = share of the project's tasks that are completed.
  */
 export function RadialRings({ items }: { items: RingItem[] }) {
+  const on = useAppear();
   const [active, setActive] = useState<string | null>(null);
   const [wrapRef, width] = useElementWidth<HTMLDivElement>();
   const [tip, setTip] = useState<{ x: number; y: number; item: RingItem } | null>(null);
@@ -68,9 +70,9 @@ export function RadialRings({ items }: { items: RingItem[] }) {
                   strokeWidth={RING_STROKE}
                   strokeLinecap="round"
                   pathLength={360}
-                  strokeDasharray={`${arc} 360`}
+                  strokeDasharray={`${on ? arc : 0} 360`}
                   transform={`rotate(-90 ${c} ${c})`}
-                  style={{ transition: 'stroke-dasharray 600ms ease' }}
+                  style={{ transition: `stroke-dasharray 1000ms cubic-bezier(0.22, 1, 0.36, 1) ${i * 90}ms` }}
                 />
               )}
               {/* a wider invisible ring, so the hover target is bigger than the mark */}
@@ -129,8 +131,10 @@ const DONUT_GAP = 1.6; // degrees of surface between slices
 
 /** A donut with the total (or the hovered slice) in the middle and a legend with counts. */
 export function DonutChart({ slices, centerLabel }: { slices: Slice[]; centerLabel: string }) {
+  const on = useAppear();
   const [active, setActive] = useState<string | null>(null);
   const total = slices.reduce((n, s) => n + s.value, 0);
+  const totalShown = useCountUp(total);
   const shown = slices.filter((s) => s.value > 0);
   const size = (DONUT_R + DONUT_STROKE / 2) * 2 + 4;
   const c = size / 2;
@@ -160,18 +164,21 @@ export function DonutChart({ slices, centerLabel }: { slices: Slice[]; centerLab
               stroke={a.color}
               strokeWidth={active === a.id ? DONUT_STROKE + 6 : DONUT_STROKE}
               pathLength={360}
-              strokeDasharray={`${a.sweep} 360`}
+              strokeDasharray={`${on ? a.sweep : 0} 360`}
               transform={`rotate(${a.start - 90} ${c} ${c})`}
               pointerEvents="stroke"
-              className="cursor-pointer transition-[stroke-width,opacity]"
-              style={{ opacity: active && active !== a.id ? 0.4 : 1 }}
+              className="cursor-pointer"
+              style={{
+                opacity: active && active !== a.id ? 0.4 : 1,
+                transition: 'stroke-dasharray 1000ms cubic-bezier(0.22, 1, 0.36, 1), stroke-width 150ms ease, opacity 150ms ease',
+              }}
               onMouseEnter={() => setActive(a.id)}
             />
           ))}
         </svg>
         <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">
           <div>
-            <p className="text-3xl font-bold tabular-nums">{hovered ? hovered.value : total}</p>
+            <p className="text-3xl font-bold tabular-nums">{hovered ? hovered.value : totalShown}</p>
             <p className="max-w-24 text-xs text-muted-foreground">{hovered ? hovered.label : centerLabel}</p>
           </div>
         </div>
@@ -281,8 +288,10 @@ export function AreaTrend({ points, unit }: { points: { date: string; count: num
               {i === points.length - 1 ? 'Today' : dayLabel.format(new Date(points[i]!.date))}
             </text>
           ))}
-          <path d={area} fill="url(#trend-fill)" />
-          <path d={line} fill="none" stroke="var(--primary)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+          <g className="chart-reveal">
+            <path d={area} fill="url(#trend-fill)" />
+            <path d={line} fill="none" stroke="var(--primary)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+          </g>
           {current && index !== null && (
             <g pointerEvents="none">
               <line x1={x(index)} x2={x(index)} y1={pad.top} y2={y(0)} stroke="var(--muted-foreground)" strokeOpacity={0.4} />
@@ -329,6 +338,7 @@ export type BarItem = { id: string; label: string; value: number; muted?: boolea
 
 /** A ranked list of thin bars with the name above and the count at the end. */
 export function BarList({ items }: { items: BarItem[] }) {
+  const on = useAppear();
   const max = Math.max(1, ...items.map((i) => i.value));
   return (
     <ul className="flex flex-col gap-3">
@@ -340,9 +350,9 @@ export function BarList({ items }: { items: BarItem[] }) {
           </div>
           <div className="h-2 overflow-hidden rounded-full bg-chart-track">
             <div
-              className="h-full rounded-full transition-[width] duration-700"
+              className="h-full rounded-full transition-[width] duration-1000 ease-[cubic-bezier(0.22,1,0.36,1)]"
               style={{
-                width: `${(item.value / max) * 100}%`,
+                width: `${on ? (item.value / max) * 100 : 0}%`,
                 background: item.muted
                   ? 'repeating-linear-gradient(135deg, var(--muted-foreground) 0 3px, transparent 3px 6px)'
                   : 'var(--primary)',
@@ -405,7 +415,9 @@ export function SegmentedBar({ parts, ariaLabel }: { parts: Slice[]; ariaLabel: 
 
 /** A half-circle gauge with the percentage in the middle. */
 export function Gauge({ value, total, caption }: { value: number; total: number; caption: string }) {
+  const on = useAppear();
   const pct = percent(value, total);
+  const pctShown = useCountUp(pct);
   const r = 86;
   const stroke = 18;
   const w = r * 2 + stroke + 4;
@@ -425,13 +437,13 @@ export function Gauge({ value, total, caption }: { value: number; total: number;
             strokeWidth={stroke}
             strokeLinecap="round"
             pathLength={100}
-            strokeDasharray={`${pct} 100`}
-            style={{ transition: 'stroke-dasharray 700ms ease' }}
+            strokeDasharray={`${on ? pct : 0} 100`}
+            style={{ transition: 'stroke-dasharray 1000ms cubic-bezier(0.22, 1, 0.36, 1)' }}
           />
         )}
       </svg>
       <div className="absolute inset-x-0 bottom-0 text-center">
-        <p className="text-4xl font-bold tabular-nums">{pct}%</p>
+        <p className="text-4xl font-bold tabular-nums">{pctShown}%</p>
         <p className="text-xs text-muted-foreground">
           {value} of {total} {caption}
         </p>
@@ -444,6 +456,7 @@ export function Gauge({ value, total, caption }: { value: number; total: number;
 
 /** Vertical columns with the count on top and the name underneath. */
 export function ColumnChart({ items }: { items: Slice[] }) {
+  const on = useAppear();
   const max = Math.max(1, ...items.map((i) => i.value));
   return (
     <div className="flex h-56 items-end gap-2 sm:gap-3" role="list" aria-label="Tasks by status">
@@ -452,8 +465,8 @@ export function ColumnChart({ items }: { items: Slice[] }) {
           <span className="text-sm font-semibold tabular-nums">{item.value}</span>
           <div className="flex w-full max-w-12 flex-1 items-end">
             <div
-              className="w-full rounded-t-[4px] transition-[height] duration-700"
-              style={{ height: `${Math.max((item.value / max) * 100, item.value > 0 ? 3 : 0)}%`, background: item.color }}
+              className="w-full rounded-t-[4px] transition-[height] duration-1000 ease-[cubic-bezier(0.22,1,0.36,1)]"
+              style={{ height: on ? `${Math.max((item.value / max) * 100, item.value > 0 ? 3 : 0)}%` : '0%', background: item.color }}
             />
           </div>
           <div className="h-px w-full bg-border" />

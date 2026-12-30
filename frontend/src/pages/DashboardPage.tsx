@@ -14,6 +14,7 @@ import { DashboardInsights } from '@/components/charts/DashboardInsights';
 import { useAuth } from '@/hooks/useAuth';
 import { useCurrentOrg } from '@/hooks/useCurrentOrg';
 import { useTaskSummary } from '@/hooks/useTasks';
+import { useCountUp } from '@/lib/motion';
 import { boardLink, type BoardView } from '@/lib/boardFilters';
 import { getErrorMessage } from '@/lib/errors';
 import { cn } from '@/lib/utils';
@@ -64,7 +65,7 @@ export function DashboardPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="stagger-in grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {CARDS.map((card) => (
             <SummaryCard key={card.metric} card={card} orgId={orgId!} summary={summary.data} />
           ))}
@@ -98,7 +99,7 @@ function SummaryCard({ card, orgId, summary }: { card: CardDef; orgId: string; s
   const highlight = card.alert && Boolean(value);
 
   const body = (
-    <Card className={cn('h-full gap-3 transition-[box-shadow,border-color]', projects.length > 0 && 'group-hover:ring-primary/30')}>
+    <Card className={cn('h-full gap-3', projects.length > 0 && 'lift group-hover:ring-primary/30')}>
       <CardHeader>
         <CardTitle className="flex items-center justify-between text-sm font-medium text-muted-foreground">
           {card.label}
@@ -112,7 +113,9 @@ function SummaryCard({ card, orgId, summary }: { card: CardDef; orgId: string; s
           <Skeleton className="h-8 w-12" />
         ) : (
           <>
-            <p className={cn('text-4xl font-bold tabular-nums', highlight && 'text-rose-600 dark:text-rose-400')}>{value}</p>
+            <p className={cn('text-4xl font-bold tabular-nums', highlight && 'text-rose-600 dark:text-rose-400')}>
+              <CountUp value={value ?? 0} />
+            </p>
             <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
               {value === 0
                 ? card.emptyText
@@ -166,4 +169,9 @@ function SummaryCard({ card, orgId, summary }: { card: CardDef; orgId: string; s
   }
 
   return body;
+}
+
+/** A number that counts up to its value (and on to new values when it changes). */
+function CountUp({ value }: { value: number }) {
+  return <>{useCountUp(value)}</>;
 }
