@@ -1,15 +1,19 @@
 import { useEffect, useState } from 'react';
-import { Outlet, useLocation, useNavigation } from 'react-router-dom';
+import { Outlet, useLocation, useMatches, useNavigation } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 
 /**
  * The page under a layout, re-mounted with a short fade-and-rise whenever the path changes.
- * Query-string changes (board filters, ?task=) keep the page as it is.
+ * Query-string changes (board filters, ?task=) keep the page as it is, and so do moves between
+ * routes that share a `handle.transitionKey` (the log in / create account pop-up).
  */
 export function AnimatedOutlet({ className }: { className?: string }) {
   const { pathname } = useLocation();
+  const groupKey = useMatches()
+    .map((m) => (m.handle as { transitionKey?: string } | undefined)?.transitionKey)
+    .find(Boolean);
   return (
-    <div key={pathname} className={cn('page-enter', className)}>
+    <div key={groupKey ?? pathname} className={cn('page-enter', className)}>
       <Outlet />
     </div>
   );

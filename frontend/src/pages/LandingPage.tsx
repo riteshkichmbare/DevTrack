@@ -2,20 +2,23 @@ import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowRight,
+  ArrowUpRight,
   BellRing,
   ChartPie,
   CircleCheck,
   GitMerge,
   GitPullRequestArrow,
   Megaphone,
+  Moon,
   SquareKanban,
-  SunMoon,
+  Sun,
   UsersRound,
   type LucideIcon,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Logo } from '@/components/Logo';
+import { Logo, LogoWithName } from '@/components/Logo';
 import { Reveal } from '@/components/Reveal';
+import { useTheme } from '@/hooks/useTheme';
 import { api } from '@/services/api';
 import { cn } from '@/lib/utils';
 
@@ -71,7 +74,7 @@ export function LandingPage() {
     <div className="overflow-x-clip">
       <Hero />
 
-      <section aria-labelledby="features-title" className="mx-auto max-w-6xl px-6 py-24">
+      <section id="features" aria-labelledby="features-title" className="scroll-mt-6 mx-auto max-w-6xl px-6 py-24">
         <Reveal className="mx-auto max-w-2xl text-center">
           <p className="text-sm font-semibold tracking-wide text-primary uppercase">Everything in one place</p>
           <h2 id="features-title" className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">
@@ -98,7 +101,7 @@ export function LandingPage() {
         </ul>
       </section>
 
-      <section aria-labelledby="steps-title" className="border-y bg-muted/40">
+      <section id="how-it-works" aria-labelledby="steps-title" className="scroll-mt-6 border-y bg-muted/40">
         <div className="mx-auto max-w-6xl px-6 py-20">
           <Reveal>
             <h2 id="steps-title" className="text-center text-3xl font-bold tracking-tight">
@@ -280,31 +283,150 @@ function ProductPreview() {
   );
 }
 
-function Footer() {
+const FOOTER_LINKS: { title: string; links: { label: string; to: string; external?: boolean }[] }[] = [
+  {
+    title: 'Product',
+    links: [
+      { label: 'Features', to: '#features' },
+      { label: 'How it works', to: '#how-it-works' },
+      { label: 'Dashboard', to: '/app' },
+    ],
+  },
+  {
+    title: 'Account',
+    links: [
+      { label: 'Create account', to: '/register' },
+      { label: 'Log in', to: '/login' },
+      { label: 'Reset your password', to: '/forgot-password' },
+    ],
+  },
+  {
+    title: 'Project',
+    links: [{ label: 'Source on GitHub', to: 'https://github.com/riteshkichmbare/DevTrack', external: true }],
+  },
+];
+
+const linkClass = 'text-muted-foreground transition-colors hover:text-foreground';
+
+function FooterLink({ label, to, external }: { label: string; to: string; external?: boolean }) {
+  if (external) {
+    return (
+      <a href={to} target="_blank" rel="noreferrer" className={cn(linkClass, 'inline-flex items-center gap-1')}>
+        {label}
+        <ArrowUpRight className="size-3.5" aria-hidden />
+      </a>
+    );
+  }
+  if (to.startsWith('#')) {
+    return (
+      <a href={to} className={linkClass}>
+        {label}
+      </a>
+    );
+  }
+  return (
+    <Link to={to} className={linkClass}>
+      {label}
+    </Link>
+  );
+}
+
+/** Live API status, as a small pill. */
+function StatusPill() {
   const health = useQuery({ queryKey: ['health'], queryFn: () => api<Health>('/health'), retry: false });
   const ok = health.data?.status === 'ok';
   return (
-    <footer className="border-t">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-8 text-sm text-muted-foreground">
-        <span className="flex items-center gap-2">
-          <Logo size={24} /> © {new Date().getFullYear()} DevTrack
-        </span>
-        <span className="flex items-center gap-4">
-          <span className="flex items-center gap-1.5">
-            <SunMoon className="size-4" aria-hidden /> Light and dark themes
-          </span>
-          <span className="flex items-center gap-1.5" title={health.isError ? 'The API cannot be reached' : undefined}>
-            <span
-              className={cn(
-                'size-2 rounded-full',
-                health.isLoading ? 'bg-muted-foreground/40' : ok ? 'bg-sky-500 shadow-[0_0_0_3px_rgb(14_165_233/0.2)]' : 'bg-rose-500',
-              )}
-              aria-hidden
-            />
-            {health.isLoading ? 'Checking status…' : ok ? 'All systems normal' : 'Service unavailable'}
-          </span>
-        </span>
+    <span
+      className="inline-flex items-center gap-2 rounded-full border bg-card/70 px-3 py-1 text-xs font-medium text-muted-foreground"
+      title={health.isError ? 'The API cannot be reached' : undefined}
+    >
+      <span
+        className={cn(
+          'size-2 rounded-full',
+          health.isLoading
+            ? 'bg-muted-foreground/40'
+            : ok
+              ? 'bg-emerald-500 shadow-[0_0_0_3px_rgb(16_185_129/0.2)]'
+              : 'bg-rose-500',
+        )}
+        aria-hidden
+      />
+      {health.isLoading ? 'Checking status…' : ok ? 'All systems normal' : 'Service unavailable'}
+    </span>
+  );
+}
+
+/** Light / dark switch, so visitors can pick before they have an account. */
+function ThemeSwitch() {
+  const { resolvedMode, setTheme } = useTheme();
+  const options = [
+    { mode: 'light' as const, label: 'Light', icon: Sun },
+    { mode: 'dark' as const, label: 'Dark', icon: Moon },
+  ];
+  return (
+    <div role="group" aria-label="Theme" className="inline-flex rounded-full border bg-card/70 p-0.5">
+      {options.map(({ mode, label, icon: Icon }) => (
+        <button
+          key={mode}
+          type="button"
+          aria-pressed={resolvedMode === mode}
+          onClick={() => setTheme({ mode })}
+          className={cn(
+            'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+            resolvedMode === mode ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
+          )}
+        >
+          <Icon className="size-3.5" aria-hidden />
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Footer() {
+  return (
+    <footer className="site-footer relative overflow-hidden border-t">
+      <div className="relative mx-auto max-w-6xl px-6 pt-16">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-10 md:grid-cols-[1.4fr_repeat(3,1fr)] md:gap-12">
+          <div className="col-span-2 flex flex-col items-start gap-4 md:col-span-1">
+            <Link to="/" aria-label="DevTrack home">
+              <LogoWithName size={36} />
+            </Link>
+            <p className="max-w-xs text-sm leading-relaxed text-muted-foreground">
+              Boards, GitHub activity and team insights in one workspace, so everyone can see what needs attention
+              today.
+            </p>
+            <StatusPill />
+          </div>
+
+          {FOOTER_LINKS.map((group) => (
+            <nav key={group.title} aria-label={group.title}>
+              <h2 className="text-sm font-semibold">{group.title}</h2>
+              <ul className="mt-4 flex flex-col gap-3 text-sm">
+                {group.links.map((link) => (
+                  <li key={link.label}>
+                    <FooterLink {...link} />
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          ))}
+        </div>
+
+        <div className="mt-14 flex flex-col-reverse items-center justify-between gap-4 border-t pt-6 text-sm text-muted-foreground sm:flex-row">
+          <p>© {new Date().getFullYear()} DevTrack. Built for development teams.</p>
+          <ThemeSwitch />
+        </div>
       </div>
+
+      {/* The oversized wordmark the page signs off with. */}
+      <p
+        aria-hidden
+        className="footer-wordmark pointer-events-none mt-6 text-center leading-[0.78] font-bold tracking-tighter select-none"
+      >
+        DevTrack
+      </p>
     </footer>
   );
 }
