@@ -19,7 +19,7 @@ import {
   type DragStartEvent,
 } from '@dnd-kit/core';
 import { arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
-import { Archive, ArrowLeft, FolderX, ListTodo, Plus, SearchX, Users } from 'lucide-react';
+import { Archive, ArrowLeft, FolderX, ListTodo, Plus, SearchX } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -29,11 +29,12 @@ import { BoardColumn } from '@/components/board/BoardColumn';
 import { BoardFilters } from '@/components/board/BoardFilters';
 import { TaskCardBody } from '@/components/board/TaskCard';
 import { TaskDetailsSheet } from '@/components/board/TaskDetailsSheet';
+import { ProjectMembersPopover } from '@/components/board/ProjectMembersPopover';
 import { useAuth } from '@/hooks/useAuth';
 import { useCurrentOrg } from '@/hooks/useCurrentOrg';
 import { useProject } from '@/hooks/useProjects';
 import { useProjectTasks, useUpdateTask } from '@/hooks/useTasks';
-import { hasFilters, matchesFilters, readFilters, withoutFilters } from '@/lib/boardFilters';
+import { hasFilters, matchesFilters, readFilters, withFilter, withoutFilters } from '@/lib/boardFilters';
 import { getErrorMessage } from '@/lib/errors';
 import { byPosition, positionBetween, STATUS_LABELS } from '@/lib/tasks';
 import { ApiRequestError } from '@/services/api';
@@ -303,7 +304,13 @@ export function BoardPage() {
             <span className="text-sm text-muted-foreground">Only project members can change tasks.</span>
           )}
           <div className="ml-auto flex items-center gap-4">
-            <MemberCount count={people.length} />
+            <ProjectMembersPopover
+              project={project}
+              tasks={tasks}
+              activeAssignee={filters.assignee}
+              onShowTasks={(userId) => setParams((p) => withFilter(p, 'assignee', userId), { replace: true })}
+              overviewHref={`/app/o/${orgId}/projects/${project.id}`}
+            />
             {canEdit && (
               <Button size="lg" onClick={() => setQuickAddColumn('todo')}>
                 <Plus /> Add task
@@ -394,17 +401,6 @@ export function BoardPage() {
         onClose={closeTask}
       />
     </div>
-  );
-}
-
-/** How many people work on this board. */
-function MemberCount({ count }: { count: number }) {
-  if (count === 0) return null;
-  return (
-    <span className="flex items-center gap-1.5 rounded-full border bg-card px-3 py-1.5 text-sm font-medium text-muted-foreground">
-      <Users className="size-4" aria-hidden />
-      {count} {count === 1 ? 'member' : 'members'}
-    </span>
   );
 }
 

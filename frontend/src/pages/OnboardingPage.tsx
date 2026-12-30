@@ -28,7 +28,7 @@ export function OnboardingPage() {
       <main className="flex flex-1 items-start justify-center px-6 py-12">
         <Card className="w-full max-w-md">
           <CardHeader className="items-center text-center">
-            <Logo size={56} className="mx-auto mb-2" />
+            <Logo size={56} motion="calm" className="mx-auto mb-2" />
             <CardTitle className="text-2xl">{firstName ? `Welcome, ${firstName}!` : 'Welcome!'}</CardTitle>
             <CardDescription>
               Create your organization to get started. You can invite your team once it is set up.

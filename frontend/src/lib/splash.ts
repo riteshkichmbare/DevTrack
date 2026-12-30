@@ -5,14 +5,21 @@
  * "who is logged in?" check has finished), so the user never sees a blank page
  * or a loading spinner flash. On the first visit in a browser tab it also stays
  * for a short minimum time so the animation does not just flicker.
+ *
+ * On later reloads in the same tab it is hidden unless loading is slow: index.html
+ * keeps it invisible for the first SLOW_LOAD_MS, and if the app is ready by then
+ * it never appears. If it did appear, it stays for SLOW_MIN_VISIBLE_MS so it
+ * fades in and out calmly instead of blinking.
  */
 
 const MIN_VISIBLE_MS = 1900; // first load in this tab
 const MAX_WAIT_MS = 5000; // never block the app longer than this, even if the API is slow
 const FADE_MS = 450; // matches the CSS transition in index.html
 const SEEN_KEY = 'devtrack:splash-seen';
+const SLOW_LOAD_MS = 400; // must match the timeout in the inline script in index.html
+const SLOW_MIN_VISIBLE_MS = 900; // once a slow-load splash has appeared
 
-const startedAt = performance.now();
+// performance.now() counts from when the page started loading, like the timer in index.html.
 
 function alreadySeenThisSession(): boolean {
   try {
@@ -37,11 +44,14 @@ function hideSplash() {
 
 /** Hides the splash once `ready` settles (success or failure), respecting the min/max times. */
 export function hideSplashWhenReady(ready: Promise<unknown>) {
-  const minVisible = alreadySeenThisSession() ? 0 : MIN_VISIBLE_MS;
+  const seen = alreadySeenThisSession();
   const timeout = new Promise((resolve) => window.setTimeout(resolve, MAX_WAIT_MS));
 
   void Promise.race([ready.catch(() => undefined), timeout]).then(() => {
-    const remaining = Math.max(0, minVisible - (performance.now() - startedAt));
+    const elapsed = performance.now();
+    let minVisible = MIN_VISIBLE_MS;
+    if (seen) minVisible = elapsed < SLOW_LOAD_MS ? 0 : SLOW_LOAD_MS + SLOW_MIN_VISIBLE_MS;
+    const remaining = Math.max(0, minVisible - elapsed);
     window.setTimeout(hideSplash, remaining);
   });
 }

@@ -121,6 +121,8 @@ async function main() {
   const arjun = await register('arjun', 'Arjun Singh');
   const neha = await register('neha', 'Neha Patel');
   const omar = await register('omar', 'Omar Khan');
+  const kabir = await register('kabir', 'Kabir Rao');
+  const ananya = await register('ananya', 'Ananya Iyer');
 
   // --- Organizations, roles and invitations ------------------------------------------------------
   const acme = (await call(ritesh.agent, 'post', '/organizations', { name: 'Acme Labs' })).organization;
@@ -130,6 +132,8 @@ async function main() {
   await inviteAndAccept(ritesh, acme.id, priya, 'project_manager');
   await inviteAndAccept(shreya, acme.id, arjun, 'developer');
   await inviteAndAccept(shreya, acme.id, neha, 'developer');
+  await inviteAndAccept(shreya, acme.id, kabir, 'developer');
+  await inviteAndAccept(shreya, acme.id, ananya, 'developer');
   await inviteAndAccept(omar, globex.id, ritesh, 'developer');
   // Accepting made Globex Ritesh's current organization: open Acme after login instead.
   await call(ritesh.agent, 'post', `/organizations/${acme.id}/switch`);
@@ -210,6 +214,102 @@ async function main() {
     { title: 'Invoice download', status: 'todo', by: omar },
   ]);
 
+  // --- Richer demo data: more people, projects and two weeks of finished work ----------------------
+  // Added on top of the data above (which e2e tests rely on), so the dashboard charts have shape:
+  // "completed per day" spread over the last 14 days, a fuller workload list and project progress.
+  for (const [project, people] of [[web, [kabir, ananya]], [mob, [neha, ananya]]] as const) {
+    for (const person of people) {
+      await call(project === web ? priya.agent : shreya.agent, 'post', `/organizations/${acme.id}/projects/${project.id}/members`, { userId: person.id });
+    }
+  }
+
+  const api = (
+    await call(shreya.agent, 'post', `/organizations/${acme.id}/projects`, {
+      name: 'API Platform',
+      key: 'API',
+      description: 'Public REST API, webhooks and developer docs for partners.',
+      leadId: shreya.id,
+      memberIds: [ritesh.id, kabir.id, arjun.id, ananya.id],
+    })
+  ).project;
+  const ds = (
+    await call(priya.agent, 'post', `/organizations/${acme.id}/projects`, {
+      name: 'Design System',
+      key: 'DS',
+      description: 'Shared components, colours and type for every Acme product.',
+      leadId: priya.id,
+      memberIds: [neha.id, kabir.id],
+    })
+  ).project;
+
+  await createTasks(acme.id, web.id, [
+    { title: 'Testimonials carousel', status: 'todo', assignee: kabir, due: 7, labels: ['frontend'], by: priya },
+    { title: 'Cross-browser test of the homepage', status: 'todo', assignee: ananya, due: 4, labels: ['qa'], by: priya, priority: 'high',
+      description: 'Chrome, Safari, Firefox and Edge, on desktop and phone.' },
+    { title: 'SEO meta tags and sitemap', status: 'in_progress', assignee: kabir, due: 2, labels: ['frontend', 'seo'], by: priya,
+      comments: [[kabir, 'Sitemap is generated on build now.'], [priya, 'Nice. Add Open Graph images too?'], [kabir, 'On it.']] },
+    { title: 'Cookie consent banner', status: 'in_review', assignee: arjun, due: 0, labels: ['frontend', 'legal'], by: priya },
+    { title: 'Compress hero images', status: 'completed', assignee: kabir, by: kabir, labels: ['performance'], completedDaysAgo: 1 },
+    { title: 'Footer links and social icons', status: 'completed', assignee: neha, by: priya, labels: ['frontend'], completedDaysAgo: 2 },
+    { title: 'Accessibility pass on forms', status: 'completed', assignee: ananya, by: priya, labels: ['qa', 'a11y'], completedDaysAgo: 3,
+      comments: [[ananya, 'All inputs have labels and focus rings now.']] },
+    { title: 'Set up preview deploys', status: 'completed', assignee: ritesh, by: ritesh, labels: ['devops'], completedDaysAgo: 4 },
+    { title: 'Homepage wireframes', status: 'completed', assignee: neha, by: priya, labels: ['design'], completedDaysAgo: 6 },
+    { title: 'Pick the font pairing', status: 'completed', assignee: neha, by: priya, labels: ['design'], completedDaysAgo: 9 },
+    { title: 'Site map and page list', status: 'completed', assignee: priya, by: priya, labels: ['planning'], completedDaysAgo: 10 },
+    { title: 'Competitor review', status: 'completed', assignee: priya, by: priya, labels: ['planning'], completedDaysAgo: 13 },
+  ]);
+  await createTasks(acme.id, mob.id, [
+    { title: 'Onboarding carousel', status: 'todo', assignee: neha, due: 6, labels: ['mobile', 'design'], by: shreya },
+    { title: 'Offline mode for the task list', status: 'backlog', priority: 'high', labels: ['mobile'], by: shreya,
+      description: 'Cache the last synced list and queue edits until the phone is back online.' },
+    { title: 'Smoke tests on real devices', status: 'in_progress', assignee: ananya, due: 3, labels: ['qa', 'mobile'], by: shreya },
+    { title: 'Dark mode', status: 'in_review', assignee: arjun, due: 1, labels: ['mobile', 'design'], by: shreya,
+      comments: [[shreya, 'Contrast on the cards is a bit low.'], [arjun, 'Bumped it, please check again.']] },
+    { title: 'Splash screen and app icon', status: 'completed', assignee: neha, by: shreya, labels: ['design'], completedDaysAgo: 1 },
+    { title: 'Navigation structure', status: 'completed', assignee: arjun, by: shreya, labels: ['mobile'], completedDaysAgo: 5 },
+    { title: 'Choose the state library', status: 'completed', assignee: shreya, by: shreya, completedDaysAgo: 7 },
+    { title: 'CI build for Android and iOS', status: 'completed', assignee: arjun, by: shreya, labels: ['devops'], completedDaysAgo: 11 },
+  ]);
+  await createTasks(acme.id, api.id, [
+    { title: 'Rate limiting per API key', status: 'todo', priority: 'high', assignee: kabir, due: 5, labels: ['backend', 'security'], by: shreya },
+    { title: 'Webhook retries with backoff', status: 'todo', assignee: ritesh, due: 8, labels: ['backend'], by: shreya },
+    { title: 'Postman collection', status: 'backlog', priority: 'low', labels: ['docs'], by: shreya },
+    { title: 'Versioning strategy (v1, v2)', status: 'backlog', labels: ['planning'], by: shreya },
+    { title: 'API keys page in settings', status: 'in_progress', assignee: arjun, due: 2, labels: ['frontend'], by: shreya,
+      comments: [[arjun, 'Create and revoke are done, copy-to-clipboard next.']] },
+    { title: 'OpenAPI spec for tasks endpoints', status: 'in_progress', assignee: kabir, due: 4, labels: ['docs', 'backend'], by: shreya },
+    { title: 'Pagination on list endpoints', status: 'in_review', assignee: ritesh, due: 0, labels: ['backend'], by: shreya,
+      comments: [[shreya, 'Cursor-based, nice. Can we cap the limit at 100?'], [ritesh, 'Done, and documented.']] },
+    { title: 'Load test the tasks API', status: 'blocked', priority: 'high', assignee: ananya, due: -1, labels: ['qa', 'performance'], by: shreya,
+      description: 'Waiting for the staging database to be resized.' },
+    { title: 'Auth with API keys', status: 'completed', assignee: ritesh, by: shreya, labels: ['backend', 'security'], completedDaysAgo: 2 },
+    { title: 'Error response format', status: 'completed', assignee: kabir, by: shreya, labels: ['backend'], completedDaysAgo: 3 },
+    { title: 'Health check endpoint', status: 'completed', assignee: kabir, by: kabir, labels: ['devops'], completedDaysAgo: 4 },
+    { title: 'Docs site skeleton', status: 'completed', assignee: ananya, by: shreya, labels: ['docs'], completedDaysAgo: 6 },
+    { title: 'Request logging', status: 'completed', assignee: ritesh, by: ritesh, labels: ['devops'], completedDaysAgo: 8 },
+    { title: 'Choose the API style guide', status: 'completed', assignee: shreya, by: shreya, labels: ['planning'], completedDaysAgo: 10 },
+    { title: 'Write the API proposal', status: 'completed', assignee: shreya, by: shreya, labels: ['planning'], completedDaysAgo: 12 },
+  ]);
+  await createTasks(acme.id, ds.id, [
+    { title: 'Button component', status: 'completed', assignee: neha, by: priya, labels: ['components'], completedDaysAgo: 3 },
+    { title: 'Colour tokens', status: 'completed', assignee: neha, by: priya, labels: ['tokens'], completedDaysAgo: 5 },
+    { title: 'Type scale', status: 'completed', assignee: kabir, by: priya, labels: ['tokens'], completedDaysAgo: 9 },
+    { title: 'Input and select components', status: 'in_progress', assignee: kabir, due: 3, labels: ['components'], by: priya },
+    { title: 'Dialog component', status: 'todo', assignee: neha, due: 9, labels: ['components'], by: priya },
+    { title: 'Storybook docs', status: 'todo', priority: 'low', labels: ['docs'], by: priya },
+  ]);
+
+  // Announcements, so the notification bell has news as well as task updates.
+  await call(shreya.agent, 'post', `/organizations/${acme.id}/announcements`, {
+    subject: 'Sprint review on Friday at 4 pm',
+    body: 'Bring one thing you shipped this sprint and one thing that slowed you down. Snacks are on us!',
+  });
+  await call(priya.agent, 'post', `/organizations/${acme.id}/projects/${web.id}/announcements`, {
+    subject: 'Website launch moved to next Monday',
+    body: 'We are waiting on the payment provider. Please keep pricing work in review until then.',
+  });
+
   // --- What to expect ------------------------------------------------------------------------------
   const summary = (await call(ritesh.agent, 'get', `/organizations/${acme.id}/tasks/summary`)).summary;
   console.log('\nAccounts (password for all: %s)', SEED_PASSWORD);
@@ -217,11 +317,13 @@ async function main() {
     { email: ritesh.email, 'Acme Labs': 'Owner', Globex: 'Developer' },
     { email: shreya.email, 'Acme Labs': 'Admin', Globex: '-' },
     { email: priya.email, 'Acme Labs': 'Project Manager (Website lead)', Globex: '-' },
-    { email: arjun.email, 'Acme Labs': 'Developer (Website, Mobile App)', Globex: '-' },
-    { email: neha.email, 'Acme Labs': 'Developer (Website)', Globex: '-' },
+    { email: arjun.email, 'Acme Labs': 'Developer (Website, Mobile App, API Platform)', Globex: '-' },
+    { email: neha.email, 'Acme Labs': 'Developer (Website, Mobile App, Design System)', Globex: '-' },
+    { email: kabir.email, 'Acme Labs': 'Developer (Website, API Platform, Design System)', Globex: '-' },
+    { email: ananya.email, 'Acme Labs': 'Developer / QA (Website, Mobile App, API Platform)', Globex: '-' },
     { email: omar.email, 'Acme Labs': '-', Globex: 'Owner' },
   ]);
-  console.log('Acme Labs projects: Website (WEB, 12 tasks), Mobile App (MOB, 5 tasks), Old Website (OLD, archived)');
+  console.log('Acme Labs projects: Website (WEB, 24 tasks), Mobile App (MOB, 13), API Platform (API, 15), Design System (DS, 6), Old Website (OLD, archived)');
   console.log('Pending invitations in Acme Labs: newbie@devtrack.test (waiting), late@devtrack.test (expired)');
   console.log(
     'Ritesh\'s dashboard in Acme Labs: open %d, overdue %d, assigned to me %d, completed this week %d',

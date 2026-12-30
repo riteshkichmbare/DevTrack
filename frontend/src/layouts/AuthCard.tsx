@@ -9,7 +9,7 @@ export function AuthCard({ title, description, children, footer }: Props) {
     <section className="flex justify-center px-6 py-16">
       <Card className="w-full max-w-sm">
         <CardHeader className="items-center text-center">
-          <Logo size={64} className="mx-auto mb-2" />
+          <Logo size={64} motion="calm" intro className="mx-auto mb-2" />
           <CardTitle className="text-2xl">{title}</CardTitle>
           <CardDescription>{description}</CardDescription>
         </CardHeader>

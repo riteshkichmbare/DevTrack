@@ -209,17 +209,153 @@
   }
 }
 
-/* The logo mark: a silhouette filled with the accent, from deep to bright (follows the theme). */
-.logo-mark {
-  display: block;
-  background: linear-gradient(
-    135deg,
-    color-mix(in oklab, var(--primary) 60%, #0b1120) 15%,
-    var(--primary) 55%,
-    color-mix(in oklab, var(--primary) 55%, #ffffff) 100%
+/*
+ * The DevTrack logo (components/Logo.tsx). Fixed brand colours, never the accent.
+ * data-motion: still (hover only) | calm | lively. data-intro plays a one-time entrance.
+ */
+.dt-logo {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+.dt-logo-badge {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  transition:
+    transform 0.7s cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 0.7s ease;
+}
+.dt-logo-halo {
+  position: absolute;
+  inset: -22%;
+  z-index: 0;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle at 45% 50%,
+    rgb(99 102 241 / 0.5),
+    rgb(168 85 247 / 0.3) 42%,
+    rgb(236 72 153 / 0.14) 60%,
+    transparent 70%
   );
-  -webkit-mask: url('/logo-mask.png') center / cover no-repeat;
-  mask: url('/logo-mask.png') center / cover no-repeat;
+  filter: blur(12px);
+  pointer-events: none;
+  animation: dt-logo-breathe 6.5s ease-in-out infinite;
+}
+.dt-logo-svg :is(.dt-logo-orbit, .dt-logo-play, .dt-logo-spark) {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.dt-logo-play {
+  transition: transform 0.7s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* Hover, on the logo itself or on the link/button around it: a lift and a play nudge. */
+:is(a, button):hover .dt-logo .dt-logo-badge,
+.dt-logo:hover .dt-logo-badge {
+  transform: translateY(-1px) rotate(-6deg) scale(1.06);
+}
+:is(a, button):hover .dt-logo .dt-logo-play,
+.dt-logo:hover .dt-logo-play {
+  transform: translateX(1.5px) scale(1.05);
+}
+:is(a, button):hover .dt-logo .dt-logo-spark,
+.dt-logo:hover .dt-logo-spark {
+  animation: dt-logo-pop-spin 1.1s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+:is(a, button):hover .dt-logo .dt-logo-spark-b,
+.dt-logo:hover .dt-logo-spark-b {
+  animation-delay: 0.15s;
+}
+:is(a, button):hover .dt-logo .dt-logo-sheen,
+.dt-logo:hover .dt-logo-sheen {
+  animation: dt-logo-sheen 2.2s ease-in-out;
+}
+
+/* Idle motion. */
+.dt-logo[data-motion='lively'] {
+  animation: dt-logo-float 7s ease-in-out infinite;
+}
+.dt-logo[data-motion='lively'] .dt-logo-sheen {
+  animation: dt-logo-sheen 7s ease-in-out 1.5s infinite;
+}
+.dt-logo[data-motion='calm'] .dt-logo-sheen {
+  animation: dt-logo-sheen 11s ease-in-out 2s infinite;
+}
+.dt-logo:is([data-motion='lively'], [data-motion='calm']) .dt-logo-spark {
+  animation: dt-logo-twinkle 4.8s ease-in-out infinite;
+}
+.dt-logo:is([data-motion='lively'], [data-motion='calm']) .dt-logo-spark-b {
+  animation-delay: 2.4s;
+}
+.dt-logo[data-motion='calm'] .dt-logo-halo {
+  animation-duration: 8.5s;
+}
+
+/* Entrance: the orbit swings in, then the play mark and sparkles pop in. */
+.dt-logo[data-intro] .dt-logo-orbit {
+  animation: dt-logo-orbit-in 1.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.dt-logo[data-intro] .dt-logo-play {
+  animation: dt-logo-pop 0.9s cubic-bezier(0.34, 1.56, 0.64, 1) 0.45s both;
+}
+.dt-logo[data-intro] .dt-logo-spark {
+  animation:
+    dt-logo-pop 0.8s cubic-bezier(0.34, 1.56, 0.64, 1) 1s both,
+    dt-logo-twinkle 4.8s ease-in-out 2.4s infinite;
+}
+.dt-logo[data-intro] .dt-logo-spark-b {
+  animation-delay: 1.2s, 4.8s;
+}
+.dt-logo[data-intro][data-motion='still'] .dt-logo-spark {
+  animation: dt-logo-pop 0.8s cubic-bezier(0.34, 1.56, 0.64, 1) 1s both;
+}
+.dt-logo[data-intro][data-motion='still'] .dt-logo-spark-b {
+  animation-delay: 1.2s;
+}
+
+@keyframes dt-logo-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+@keyframes dt-logo-breathe {
+  0%, 100% { opacity: 0.65; transform: scale(0.94); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
+/* One light sweep round the orbit, then a rest. */
+@keyframes dt-logo-sheen {
+  0% { stroke-dashoffset: 25; stroke-opacity: 0; }
+  10% { stroke-opacity: 0.75; }
+  55% { stroke-dashoffset: -75; stroke-opacity: 0.75; }
+  65%, 100% { stroke-dashoffset: -75; stroke-opacity: 0; }
+}
+@keyframes dt-logo-twinkle {
+  0%, 100% { transform: scale(1) rotate(0deg); opacity: 1; }
+  45% { transform: scale(0.55) rotate(45deg); opacity: 0.6; }
+  60% { transform: scale(1.15) rotate(90deg); opacity: 1; }
+  75% { transform: scale(1) rotate(90deg); }
+}
+@keyframes dt-logo-pop-spin {
+  0% { transform: scale(1) rotate(0deg); }
+  40% { transform: scale(0.5) rotate(60deg); }
+  100% { transform: scale(1) rotate(180deg); }
+}
+@keyframes dt-logo-pop {
+  0% { opacity: 0; transform: scale(0.2); }
+  70% { opacity: 1; transform: scale(1.1); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes dt-logo-orbit-in {
+  from { opacity: 0; transform: rotate(-30deg) scale(0.6); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dt-logo,
+  .dt-logo * {
+    animation: none !important;
+    transition: none !important;
+  }
 }
 
 /* The banner on My profile: the accent colour, deeper in dark mode so it doesn't glare. */
