@@ -16,6 +16,7 @@ import { getTaskInsights } from '../controllers/insights.controller.js';
 import { requireActiveProject } from '../middleware/loadProject.js';
 import { loadTask, requireTaskEditor } from '../middleware/loadTask.js';
 import { validate } from '../middleware/validate.js';
+import { cacheResponse } from '../middleware/cache.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import {
   commentBodySchema,
@@ -52,8 +53,8 @@ projectTaskRouter.post(
 export const orgTaskRouter = Router({ mergeParams: true });
 
 // Before '/:taskId', so these words are not read as task ids.
-orgTaskRouter.get('/summary', asyncHandler(getTaskSummary));
-orgTaskRouter.get('/insights', validate({ query: insightsQuerySchema }), asyncHandler(getTaskInsights));
+orgTaskRouter.get('/summary', cacheResponse(60), asyncHandler(getTaskSummary));
+orgTaskRouter.get('/insights', validate({ query: insightsQuerySchema }), cacheResponse(120), asyncHandler(getTaskInsights));
 orgTaskRouter.get('/by-key/:taskKey', asyncHandler(getTaskByKey));
 orgTaskRouter.get('/search', validate({ query: searchTasksQuerySchema }), asyncHandler(searchTasks));
 

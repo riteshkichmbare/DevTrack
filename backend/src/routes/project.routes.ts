@@ -15,6 +15,7 @@ import { loadProject, requireActiveProject, requireProjectManager } from '../mid
 import { announcementSchema, sendProjectAnnouncement } from '../controllers/announcement.controller.js';
 import { requireRole } from '../middleware/requireRole.js';
 import { validate } from '../middleware/validate.js';
+import { cacheResponse } from '../middleware/cache.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { projectTaskRouter } from './task.routes.js';
 import {
@@ -32,7 +33,7 @@ import {
  */
 const router = Router({ mergeParams: true });
 
-router.get('/', validate({ query: listProjectsQuerySchema }), asyncHandler(listProjects));
+router.get('/', validate({ query: listProjectsQuerySchema }), cacheResponse(120), asyncHandler(listProjects));
 router.post('/', requireRole('project_manager'), validate({ body: createProjectSchema }), asyncHandler(createProject));
 // Before '/:projectId', so "key-suggestion" is not read as a project id.
 router.get(

@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { createApp } from './app.js';
 import { env, isProduction } from './config/env.js';
 import { connectDatabase, disconnectDatabase } from './config/db.js';
+import { connectCache, disconnectCache } from './config/cache.js';
 import { logger } from './utils/logger.js';
 
 /**
@@ -21,6 +22,7 @@ function warnAboutLocalhostUrls() {
 async function main() {
   warnAboutLocalhostUrls();
   await connectDatabase();
+  connectCache();
 
   const server = createServer(createApp());
   // Socket.IO attaches to `server` here in Month 2 (see src/sockets/).
@@ -33,6 +35,7 @@ async function main() {
     logger.info(`${signal} received, shutting down`);
     server.close();
     await disconnectDatabase();
+    await disconnectCache();
     process.exit(0);
   };
   process.on('SIGINT', () => void shutdown('SIGINT'));
