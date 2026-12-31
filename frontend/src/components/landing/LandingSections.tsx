@@ -26,9 +26,8 @@ import { AreaTrend, BarList, RadialRings } from '@/components/charts/Charts';
 import { prefersReducedMotion, useCountUp } from '@/lib/motion';
 import { api } from '@/services/api';
 import { cn } from '@/lib/utils';
+import { SUPPORT_EMAIL } from '@/lib/site';
 import { Reveal, useInView } from './inView';
-
-const REPO = 'https://github.com/riteshkichmbare/DevTrack';
 
 /** Everything below the hero: loaded as its own chunk when the visitor scrolls towards it. */
 export default function LandingSections() {
@@ -454,10 +453,11 @@ const FOOTER_LINKS: { title: string; links: { label: string; to: string; externa
     ],
   },
   {
-    title: 'Resources',
+    title: 'Support',
     links: [
-      { label: 'API docs', to: `${REPO}/blob/main/docs/api.md`, external: true },
-      { label: 'Source on GitHub', to: REPO, external: true },
+      ...(SUPPORT_EMAIL ? [{ label: 'Contact', to: `mailto:${SUPPORT_EMAIL}` }] : []),
+      { label: 'Privacy policy', to: '/privacy' },
+      { label: 'Terms of service', to: '/terms' },
     ],
   },
 ];
@@ -473,7 +473,7 @@ function FooterLink({ label, to, external }: { label: string; to: string; extern
       </a>
     );
   }
-  if (to.startsWith('#')) {
+  if (to.startsWith('#') || to.startsWith('mailto:')) {
     return (
       <a href={to} className={linkClass}>
         {label}

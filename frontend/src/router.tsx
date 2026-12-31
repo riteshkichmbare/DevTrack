@@ -30,6 +30,8 @@ const pages = {
   projectDetail: () => import('./pages/ProjectDetailPage').then((m) => ({ Component: m.ProjectDetailPage })),
   board: () => import('./pages/BoardPage').then((m) => ({ Component: m.BoardPage })),
   profile: () => import('./pages/ProfileSettingsPage').then((m) => ({ Component: m.ProfileSettingsPage })),
+  privacy: () => import('./pages/LegalPages').then((m) => ({ Component: m.PrivacyPage })),
+  terms: () => import('./pages/LegalPages').then((m) => ({ Component: m.TermsPage })),
   notFound: () => import('./pages/NotFoundPage').then((m) => ({ Component: m.NotFoundPage })),
 };
 
@@ -44,6 +46,8 @@ export const router = createBrowserRouter([
     errorElement: <RouteError />,
     children: [
       { path: '/', lazy: pages.landing },
+      { path: '/privacy', lazy: pages.privacy },
+      { path: '/terms', lazy: pages.terms },
       // The emailed invitation link. Logged-out visitors log in or register, then come back here.
       { path: '/invite/:token', lazy: pages.acceptInvite },
       {

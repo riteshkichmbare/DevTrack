@@ -9,8 +9,6 @@ import { useTheme } from '@/hooks/useTheme';
 import { cn } from '@/lib/utils';
 import { scrollToSection } from './inView';
 
-const REPO = 'https://github.com/riteshkichmbare/DevTrack';
-
 const PRODUCT: { id: string; icon: LucideIcon; title: string; text: string }[] = [
   { id: 'boards', icon: SquareKanban, title: 'Boards', text: 'Plan and move work, from Backlog to Done' },
   { id: 'github', icon: GitPullRequestArrow, title: 'GitHub', text: 'Pull requests linked to the tasks they finish' },
@@ -65,14 +63,6 @@ export function SiteNav() {
               {l.label}
             </a>
           ))}
-          <a
-            href={`${REPO}/blob/main/docs/api.md`}
-            target="_blank"
-            rel="noreferrer"
-            className="rounded-md px-2.5 py-1.5 text-muted-foreground transition-colors hover:text-foreground"
-          >
-            Docs
-          </a>
         </nav>
 
         <div className="ml-auto flex items-center gap-1.5 md:ml-0">
@@ -112,9 +102,6 @@ export function SiteNav() {
               {l.label}
             </a>
           ))}
-          <a href={`${REPO}/blob/main/docs/api.md`} target="_blank" rel="noreferrer" className="rounded-md px-2 py-2 text-sm hover:bg-accent">
-            Docs
-          </a>
           {!isLoggedIn && (
             <Link to="/login" onClick={() => setMobileOpen(false)} className="rounded-md px-2 py-2 text-sm hover:bg-accent">
               Log in
