@@ -1,10 +1,10 @@
-import { useId } from 'react';
+import { useId, type CSSProperties } from 'react';
 import { cn } from '@/lib/utils';
 
 /**
  * How much the logo moves on its own (hover effects work at every level):
  * - still: no idle motion. Use it next to work (sidebar, headers).
- * - calm / lively: the D nudges forward now and then. For error pages and hero spots.
+ * - calm / lively: the lines nudge forward now and then. For error pages and hero spots.
  */
 export type LogoMotion = 'still' | 'calm' | 'lively';
 
@@ -12,18 +12,27 @@ type LogoProps = {
   /** Width and height in pixels. */
   size?: number;
   motion?: LogoMotion;
-  /** Plays a short entrance: the D settles into the tile. */
+  /** Plays a short entrance: the lines of the D slide in, row by row. */
   intro?: boolean;
   className?: string;
 };
 
 /*
- * The DevTrack mark, on a 24 x 24 grid: a rounded tile with a geometric D cut out of it.
- * It is drawn in currentColor, so it follows the text colour of the theme.
- * index.html (splash) and public/favicon.svg carry copies; keep them in step.
+ * The DevTrack mark, on a 24 x 24 grid: a rounded tile with a D cut out of it, drawn with
+ * staggered rounded lines (a timeline of work moving forward). It is drawn in currentColor, so it
+ * follows the text colour of the theme. index.html (splash) and public/favicon.svg carry copies.
  */
-export const LOGO_D_OUTER = 'M6.25 5.5H11.25A6.5 6.5 0 0 1 11.25 18.5H6.25Z';
-export const LOGO_D_INNER = 'M9.45 8.7H11.25A3.3 3.3 0 0 1 11.25 15.3H9.45Z';
+export const LOGO_LINE_HEIGHT = 2.2;
+export const LOGO_LINES = [
+  { x: 6, width: 8, y: 5.2, row: 0 },
+  { x: 6, width: 3, y: 8.05, row: 1 },
+  { x: 13.6, width: 3.6, y: 8.05, row: 1 },
+  { x: 6, width: 3, y: 10.9, row: 2 },
+  { x: 14.6, width: 3.4, y: 10.9, row: 2 },
+  { x: 6, width: 3, y: 13.75, row: 3 },
+  { x: 13.6, width: 3.6, y: 13.75, row: 3 },
+  { x: 6, width: 8, y: 16.6, row: 4 },
+] as const;
 
 export function Logo({ size = 32, motion = 'still', intro = false, className }: LogoProps) {
   const id = `dtl${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
@@ -33,10 +42,19 @@ export function Logo({ size = 32, motion = 'still', intro = false, className }: 
         <defs>
           <mask id={id} maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
             <rect width="24" height="24" fill="#fff" />
-            <g className="dt-logo-d">
-              <path d={LOGO_D_OUTER} fill="#000" />
-              <path d={LOGO_D_INNER} fill="#fff" />
-            </g>
+            {LOGO_LINES.map((l, i) => (
+              <rect
+                key={i}
+                className="dt-logo-line"
+                style={{ '--row': l.row } as CSSProperties}
+                x={l.x}
+                y={l.y}
+                width={l.width}
+                height={LOGO_LINE_HEIGHT}
+                rx={LOGO_LINE_HEIGHT / 2}
+                fill="#000"
+              />
+            ))}
           </mask>
         </defs>
         <rect width="24" height="24" rx="6" fill="currentColor" mask={`url(#${id})`} />
