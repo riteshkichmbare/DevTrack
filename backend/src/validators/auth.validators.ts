@@ -10,8 +10,6 @@ const email = z
   .pipe(z.email('Enter a valid email address, like name@example.com'));
 
 /** Password rules, for every place a password is set (sign up, reset, change). */
-export const PASSWORD_RULES = 'At least 8 characters, with a letter and a number';
-
 const newPassword = z
   .string({ error: 'Password is required' })
   .min(8, 'Password must be at least 8 characters')
