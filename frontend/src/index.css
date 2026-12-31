@@ -224,48 +224,36 @@
 
 /*
  * The DevTrack mark (components/Logo.tsx): drawn in currentColor, so it follows the theme.
- * Hover nudges the bars forward; data-intro slides them in once; calm/lively drift now and then.
+ * Hover nudges the D forward; data-intro settles it in once; calm/lively nudge it now and then.
  */
 .dt-logo {
   display: inline-flex;
   flex-shrink: 0;
 }
-.dt-logo-bar {
-  transform-box: fill-box;
+.dt-logo-d {
+  transform-box: view-box;
+  transform-origin: 50% 50%;
   transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-:is(a, button):hover .dt-logo .dt-logo-bar,
-.dt-logo:hover .dt-logo-bar {
-  transform: translateX(1.5px);
+:is(a, button):hover .dt-logo .dt-logo-d,
+.dt-logo:hover .dt-logo-d {
+  transform: translateX(1px);
 }
-:is(a, button):hover .dt-logo .dt-logo-bar:nth-child(3),
-.dt-logo:hover .dt-logo-bar:nth-child(3) {
-  transition-delay: 40ms;
+.dt-logo[data-intro] .dt-logo-d {
+  animation: dt-logo-d-in 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) 0.15s backwards;
 }
-:is(a, button):hover .dt-logo .dt-logo-bar:nth-child(4),
-.dt-logo:hover .dt-logo-bar:nth-child(4) {
-  transition-delay: 80ms;
+.dt-logo:is([data-motion='calm'], [data-motion='lively']):not([data-intro]) .dt-logo-d {
+  animation: dt-logo-nudge 6s cubic-bezier(0.45, 0, 0.2, 1) infinite;
 }
-.dt-logo[data-intro] .dt-logo-bar {
-  animation: dt-logo-bar-in 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
-}
-.dt-logo:is([data-motion='calm'], [data-motion='lively']):not([data-intro]) .dt-logo-bar {
-  animation: dt-logo-drift 6s cubic-bezier(0.45, 0, 0.2, 1) infinite;
-}
-.dt-logo:is([data-motion='calm'], [data-motion='lively']):not([data-intro]) .dt-logo-bar:nth-child(3) {
-  animation-delay: 0.12s;
-}
-.dt-logo:is([data-motion='calm'], [data-motion='lively']):not([data-intro]) .dt-logo-bar:nth-child(4) {
-  animation-delay: 0.24s;
-}
-@keyframes dt-logo-bar-in {
-  from { transform: translateX(-9px); }
+@keyframes dt-logo-d-in {
+  from { transform: translateX(-6px) scale(0.85); }
   to { transform: none; }
 }
-@keyframes dt-logo-drift {
+@keyframes dt-logo-nudge {
   0%, 70%, 100% { transform: none; }
-  80% { transform: translateX(2px); }
+  80% { transform: translateX(1.5px); }
 }
+
 
 @media (prefers-reduced-motion: reduce) {
   .dt-logo,
