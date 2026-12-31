@@ -517,3 +517,164 @@
   pointer-events: auto;
 }
 
+
+/* ---------------------------------------------------------------------------------------------
+   Landing page (pages/LandingPage.tsx, components/landing/*)
+   --------------------------------------------------------------------------------------------- */
+
+/* Headline: each word rises out of a soft blur, one after another. */
+.lp-word {
+  display: inline-block;
+  white-space: pre;
+  animation: lp-word 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+@keyframes lp-word {
+  from { opacity: 0; filter: blur(10px); transform: translateY(0.35em); }
+  to { opacity: 1; filter: blur(0); transform: none; }
+}
+
+.lp-fade-up {
+  animation: lp-fade-up 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+@keyframes lp-fade-up {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Sections ease in the first time they scroll into view (components/landing/inView.tsx). */
+.lp-reveal {
+  opacity: 0;
+  transform: translateY(18px);
+  transition: opacity 0.8s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.8s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.lp-reveal.is-in {
+  opacity: 1;
+  transform: none;
+}
+
+/* Hero board: tilted back in 3D, straightening as --lp-tilt goes from 1 to 0 on scroll. */
+.lp-perspective {
+  perspective: 1600px;
+}
+.lp-tilt {
+  --lp-tilt: 1;
+  position: relative;
+  transform-origin: 50% 0%;
+  transform: rotateX(calc(var(--lp-tilt) * 18deg)) scale(calc(1 - var(--lp-tilt) * 0.06));
+  will-change: transform;
+}
+/* A thin highlight along the top edge of the window. */
+.lp-frame-edge {
+  position: absolute;
+  inset: 0 10% auto;
+  z-index: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--primary) 70%, white), transparent);
+  opacity: 0.7;
+  pointer-events: none;
+}
+/* Soft light behind the board, in the accent colour. */
+.lp-hero-light {
+  position: absolute;
+  inset: -4rem 10% auto;
+  height: 28rem;
+  background: radial-gradient(50% 50% at 50% 40%, color-mix(in oklab, var(--primary) 32%, transparent), transparent 70%);
+  filter: blur(40px);
+  opacity: 0.55;
+  pointer-events: none;
+}
+:root:not(.dark) .lp-hero-light {
+  opacity: 0.3;
+}
+
+.lp-card-enter {
+  animation: lp-card-enter 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+@keyframes lp-card-enter {
+  from { opacity: 0; transform: translateY(-8px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+/* The card that just moved glows briefly in the accent colour. */
+.lp-moved {
+  border-color: color-mix(in oklab, var(--primary) 60%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--primary) 18%, transparent);
+}
+.lp-toast {
+  animation: lp-toast 2.5s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+@keyframes lp-toast {
+  0% { opacity: 0; transform: translateY(8px); }
+  12%, 80% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(-4px); }
+}
+
+/* GitHub feed: the newest event slides in at the top. */
+.lp-feed-in {
+  animation: lp-feed-in 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+@keyframes lp-feed-in {
+  from { opacity: 0; transform: translateY(-12px); background: color-mix(in oklab, var(--primary) 10%, transparent); }
+  to { opacity: 1; transform: none; background: transparent; }
+}
+
+/* Search demo caret. */
+.lp-caret {
+  display: inline-block;
+  width: 1.5px;
+  height: 1.05em;
+  vertical-align: -0.15em;
+  background: var(--primary);
+  animation: lp-caret 1s steps(1) infinite;
+}
+@keyframes lp-caret {
+  50% { opacity: 0; }
+}
+
+/* Feature grid: a soft light follows the cursor (--x/--y set from JS). */
+.lp-spotlight {
+  position: relative;
+  background: var(--background);
+  transition: background-color 0.3s;
+}
+.lp-spotlight::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.3s;
+  background: radial-gradient(260px circle at var(--x, 50%) var(--y, 50%), color-mix(in oklab, var(--primary) 12%, transparent), transparent 70%);
+  pointer-events: none;
+}
+.lp-spotlight:hover::before {
+  opacity: 1;
+}
+
+/* Closing call to action: a low light rising from the bottom edge. */
+.lp-cta-light {
+  position: absolute;
+  inset: auto 15% -12rem;
+  height: 22rem;
+  background: radial-gradient(50% 50% at 50% 50%, color-mix(in oklab, var(--primary) 30%, transparent), transparent 70%);
+  filter: blur(50px);
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-word,
+  .lp-fade-up,
+  .lp-card-enter,
+  .lp-feed-in,
+  .lp-toast,
+  .lp-caret {
+    animation: none !important;
+  }
+  .lp-reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+  .lp-tilt {
+    transform: none;
+  }
+}
