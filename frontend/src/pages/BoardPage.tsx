@@ -25,7 +25,7 @@ import { Archive, ArrowLeft, FolderX, ListTodo, Plus, SearchX } from 'lucide-rea
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
+import { BoardColumnsSkeleton, BoardSkeleton } from '@/components/PageSkeletons';
 import { FormError } from '@/components/FormError';
 import { BoardColumn } from '@/components/board/BoardColumn';
 import { BoardFilters } from '@/components/board/BoardFilters';
@@ -358,7 +358,7 @@ export function BoardPage() {
           </Button>
         </div>
       ) : tasksQuery.isLoading ? (
-        <ColumnsSkeleton />
+        <BoardColumnsSkeleton />
       ) : (
         <>
           {noTasksAtAll && (
@@ -429,30 +429,6 @@ export function BoardPage() {
         readOnly={!canEdit}
         onClose={closeTask}
       />
-    </div>
-  );
-}
-
-function ColumnsSkeleton() {
-  return (
-    <div className="flex gap-4 overflow-hidden px-4 py-4 md:px-8" role="status" aria-label="Loading tasks">
-      {TASK_STATUSES.map((s) => (
-        <div key={s} className="flex w-72 shrink-0 flex-col gap-2.5 rounded-3xl bg-column p-3">
-          <Skeleton className="h-5 w-24" />
-          <Skeleton className="h-20 w-full" />
-          <Skeleton className="h-20 w-full" />
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function BoardSkeleton() {
-  return (
-    <div className="flex flex-col gap-4">
-      <Skeleton className="h-5 w-32" />
-      <Skeleton className="h-8 w-48" />
-      <ColumnsSkeleton />
     </div>
   );
 }

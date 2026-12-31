@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { FolderKanban, Plus, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Skeleton } from '@/components/ui/skeleton';
+import { ProjectGridSkeleton } from '@/components/PageSkeletons';
 import { FormError } from '@/components/FormError';
 import { CreateProjectDialog } from '@/components/projects/CreateProjectDialog';
 import { ProjectCard } from '@/components/projects/ProjectCard';
@@ -87,11 +87,7 @@ export function ProjectsPage() {
       </div>
 
       {projects.isLoading ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {Array.from({ length: 3 }, (_, i) => (
-            <Skeleton key={i} className="h-44 rounded-xl" />
-          ))}
-        </div>
+        <ProjectGridSkeleton count={3} />
       ) : projects.error ? (
         <FormError message={getErrorMessage(projects.error)} />
       ) : visible.length === 0 ? (

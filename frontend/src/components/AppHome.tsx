@@ -2,7 +2,7 @@ import { Navigate } from 'react-router-dom';
 import { useOrganizations } from '@/hooks/useOrganizations';
 import { getLastOrgId } from '@/lib/lastOrg';
 import { getErrorMessage } from '@/lib/errors';
-import { FullPageLoader } from './FullPageLoader';
+import { RouteSkeleton } from '@/components/PageSkeletons';
 import { FormError } from './FormError';
 
 /**
@@ -12,7 +12,7 @@ import { FormError } from './FormError';
 export function AppHome() {
   const { data: orgs, isLoading, error } = useOrganizations();
 
-  if (isLoading) return <FullPageLoader />;
+  if (isLoading) return <RouteSkeleton />;
   if (error) {
     return (
       <div className="mx-auto max-w-md p-8">

@@ -1,4 +1,4 @@
-import { Skeleton } from '@/components/ui/skeleton';
+import { ProjectChartsSkeleton } from '@/components/PageSkeletons';
 import { useTaskInsights } from '@/hooks/useTasks';
 import { STATUS_COLOR, STATUS_LABELS } from '@/lib/tasks';
 import { TASK_STATUSES } from '@/types/task';
@@ -11,13 +11,7 @@ export function ProjectInsights({ orgId, projectId }: { orgId: string; projectId
 
   if (error) return null;
   if (isLoading || !data) {
-    return (
-      <div className="grid gap-4 md:grid-cols-3" role="status" aria-label="Loading charts">
-        {Array.from({ length: 3 }, (_, i) => (
-          <Skeleton key={i} className="h-72 rounded-2xl" />
-        ))}
-      </div>
-    );
+    return <ProjectChartsSkeleton />;
   }
 
   const progress = data.projectCompletion[0] ?? { total: 0, completed: 0 };

@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { getErrorMessage } from '@/lib/errors';
 import { UNDO_MS, undoToast } from '@/lib/undo';
@@ -207,5 +207,15 @@ export function useAddComment(orgId: string, projectId: string, taskId: string) 
         old?.map((t) => (t.id === taskId ? { ...t, commentCount: t.commentCount + 1 } : t)),
       );
     },
+  });
+}
+
+/** The dashboard numbers for each of the given organizations (My profile adds them up). */
+export function useTaskSummaries(orgIds: string[]) {
+  return useQueries({
+    queries: orgIds.map((orgId) => ({
+      queryKey: taskSummaryQueryKey(orgId),
+      queryFn: () => taskService.getTaskSummary(orgId),
+    })),
   });
 }

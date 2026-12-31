@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
+import { DashboardChartsSkeleton } from '@/components/PageSkeletons';
 import { useTaskInsights } from '@/hooks/useTasks';
 import { PRIORITY_COLOR, PRIORITY_LABELS, STATUS_COLOR, STATUS_LABELS } from '@/lib/tasks';
 import { cn } from '@/lib/utils';
@@ -41,13 +41,7 @@ export function DashboardInsights({ orgId }: { orgId: string }) {
 
   if (error) return null; // the summary cards above already show a load error
   if (isLoading || !data) {
-    return (
-      <div className="grid gap-4 lg:grid-cols-3" role="status" aria-label="Loading charts">
-        {Array.from({ length: 3 }, (_, i) => (
-          <Skeleton key={i} className="h-80 rounded-2xl" />
-        ))}
-      </div>
-    );
+    return <DashboardChartsSkeleton />;
   }
 
   const totalTasks = TASK_STATUSES.reduce((n, s) => n + data.byStatus[s], 0);

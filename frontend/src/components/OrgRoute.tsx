@@ -6,7 +6,7 @@ import { useCurrentOrg } from '@/hooks/useCurrentOrg';
 import { setLastOrgId } from '@/lib/lastOrg';
 import { getErrorMessage } from '@/lib/errors';
 import { ApiRequestError } from '@/services/api';
-import { FullPageLoader } from './FullPageLoader';
+import { RouteSkeleton } from '@/components/PageSkeletons';
 import { FormError } from './FormError';
 
 /** Wraps /app/:orgSlug. Loads the organization; non-members get a "not found" screen. */
@@ -17,7 +17,7 @@ export function OrgRoute() {
     if (org) setLastOrgId(org.id);
   }, [org]);
 
-  if (isLoading) return <FullPageLoader />;
+  if (isLoading) return <RouteSkeleton />;
 
   if (notFound || (error instanceof ApiRequestError && error.status === 404)) {
     return (

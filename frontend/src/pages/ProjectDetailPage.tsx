@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { FormError } from '@/components/FormError';
-import { FullPageLoader } from '@/components/FullPageLoader';
+import { ProjectDetailSkeleton } from '@/components/PageSkeletons';
 import { PersonAvatar } from '@/components/PersonAvatar';
 import { ProjectInsights } from '@/components/charts/ProjectInsights';
 import { SendAnnouncementDialog } from '@/components/SendAnnouncementDialog';
@@ -28,7 +28,7 @@ export function ProjectDetailPage() {
   const [announceOpen, setAnnounceOpen] = useState(false);
   const backLink = orgPath(orgSlug, 'projects');
 
-  if (!org || isLoading) return <FullPageLoader />;
+  if (!org || isLoading) return <ProjectDetailSkeleton />;
 
   if (error instanceof ApiRequestError && error.status === 404) {
     return (

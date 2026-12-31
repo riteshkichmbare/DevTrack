@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Skeleton } from '@/components/ui/skeleton';
+import { MemberRowsSkeleton } from '@/components/PageSkeletons';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { FormError } from '@/components/FormError';
 import { InviteMemberDialog } from '@/components/InviteMemberDialog';
@@ -82,10 +82,8 @@ export function MembersPage() {
       <Card className="py-0">
         <CardContent className="p-0">
           {isLoading ? (
-            <div className="flex flex-col gap-3 p-6">
-              <Skeleton className="h-10 w-full" />
-              <Skeleton className="h-10 w-full" />
-              <Skeleton className="h-10 w-full" />
+            <div className="px-6">
+              <MemberRowsSkeleton rows={5} />
             </div>
           ) : error ? (
             <div className="p-6">

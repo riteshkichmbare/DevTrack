@@ -675,3 +675,17 @@
 [data-sonner-toaster] [data-sonner-toast] {
   pointer-events: auto;
 }
+
+/* My profile: a faint dot grid over the banner, and a soft ring around the avatar. */
+.profile-banner-dots {
+  background-image: radial-gradient(color-mix(in oklab, white 35%, transparent) 1px, transparent 1.2px);
+  background-size: 18px 18px;
+  mask-image: linear-gradient(100deg, transparent 10%, black 55%, transparent 95%);
+  opacity: 0.55;
+}
+.profile-avatar {
+  box-shadow:
+    0 0 0 4px var(--card),
+    0 0 0 6px color-mix(in oklab, var(--primary) 30%, transparent),
+    0 10px 30px -10px color-mix(in oklab, var(--primary) 60%, transparent);
+}

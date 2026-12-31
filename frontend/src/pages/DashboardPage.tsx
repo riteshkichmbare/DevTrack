@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { DashboardChartsSkeleton } from '@/components/PageSkeletons';
 import { AlarmClock, ChevronDown, CircleCheckBig, ListTodo, UserRoundCheck, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -14,7 +15,7 @@ import { DashboardInsights } from '@/components/charts/DashboardInsights';
 import { useAuth } from '@/hooks/useAuth';
 import { useCurrentOrg } from '@/hooks/useCurrentOrg';
 import { useTaskSummary } from '@/hooks/useTasks';
-import { useCountUp } from '@/lib/motion';
+import { CountUp } from '@/components/CountUp';
 import { orgPath } from '@/lib/paths';
 import { boardLink, type BoardView } from '@/lib/boardFilters';
 import { getErrorMessage } from '@/lib/errors';
@@ -73,6 +74,7 @@ export function DashboardPage() {
         </div>
       )}
 
+      {summary.isLoading && <DashboardChartsSkeleton />}
       {summary.data && summary.data.byProject.length > 0 && <DashboardInsights orgId={orgId!} />}
 
       {summary.data && summary.data.byProject.length === 0 && (
@@ -170,9 +172,4 @@ function SummaryCard({ card, orgSlug, summary }: { card: CardDef; orgSlug: strin
   }
 
   return body;
-}
-
-/** A number that counts up to its value (and on to new values when it changes). */
-function CountUp({ value }: { value: number }) {
-  return <>{useCountUp(value)}</>;
 }

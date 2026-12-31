@@ -100,7 +100,8 @@ function SidebarContent({ org }: { org: { id: string; slug: string } | undefined
       <Link to="/app" className="flex px-2 pt-1 pb-2" aria-label="DevTrack home">
         <LogoWithName size={32} />
       </Link>
-      <OrgSwitcher currentOrgId={orgId} />
+      {/* Outside an organization (My profile), show the one you were last in. */}
+      <OrgSwitcher currentOrgId={orgId ?? lastOrg?.id} />
       <nav className="flex flex-col gap-1 text-sm" aria-label="Main">
         {navItems.map(({ to, label, icon: Icon, end }) => (
           <NavLink key={to} to={to} end={end} className={linkClass}>
