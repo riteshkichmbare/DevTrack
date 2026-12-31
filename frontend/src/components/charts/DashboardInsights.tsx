@@ -1,31 +1,34 @@
 import type { ReactNode } from 'react';
 import { formatCount } from '@/lib/format';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { DashboardChartsSkeleton } from '@/components/PageSkeletons';
 import { useTaskInsights } from '@/hooks/useTasks';
 import { PRIORITY_COLOR, PRIORITY_LABELS, STATUS_COLOR, STATUS_LABELS } from '@/lib/tasks';
 import { cn } from '@/lib/utils';
 import { TASK_PRIORITIES, TASK_STATUSES } from '@/types/task';
-import { AreaTrend, BarList, DonutChart, RadialRings, SegmentedBar } from './Charts';
-
-const MAX_RINGS = 5;
+import { AreaTrend, BarList, DonutChart, SegmentedBar } from './Charts';
+import { ProjectProgressCard } from './ProjectProgressCard';
 
 export function ChartCard({
   title,
   description,
   children,
   className,
+  action,
 }: {
   title: string;
   description: string;
   children: ReactNode;
   className?: string;
+  /** A control in the header's top-right corner, such as a picker. */
+  action?: ReactNode;
 }) {
   return (
     <Card className={cn('gap-4', className)}>
       <CardHeader>
         <CardTitle className="text-base">{title}</CardTitle>
         <CardDescription>{description}</CardDescription>
+        {action && <CardAction>{action}</CardAction>}
       </CardHeader>
       <CardContent className="flex flex-1 flex-col justify-center">{children}</CardContent>
     </Card>
@@ -46,11 +49,6 @@ export function DashboardInsights({ orgId }: { orgId: string }) {
   }
 
   const totalTasks = TASK_STATUSES.reduce((n, s) => n + data.byStatus[s], 0);
-  const withTasks = data.projectCompletion.filter((p) => p.total > 0);
-  const rings = withTasks
-    .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name))
-    .slice(0, MAX_RINGS)
-    .map((p) => ({ id: p.projectId, label: p.name, short: p.key, done: p.completed, total: p.total }));
   const openTotal = TASK_PRIORITIES.reduce((n, p) => n + data.openByPriority[p], 0);
   const people = [
     ...data.workload.map((w) => ({ id: w.userId, label: w.name, value: w.open })),
@@ -61,16 +59,7 @@ export function DashboardInsights({ orgId }: { orgId: string }) {
   return (
     <section aria-label="Charts" className="flex flex-col gap-4">
       <div className="stagger-in grid gap-4 lg:grid-cols-3">
-        <ChartCard
-          title="Project progress"
-          description={
-            withTasks.length > MAX_RINGS
-              ? `Share of tasks done in your ${MAX_RINGS} biggest projects (of ${formatCount(withTasks.length)}).`
-              : "Share of each project's tasks that are done."
-          }
-        >
-          {rings.length > 0 ? <RadialRings items={rings} /> : <Empty>No tasks in your projects yet.</Empty>}
-        </ChartCard>
+        <ProjectProgressCard orgId={orgId} projects={data.projectCompletion} />
 
         <ChartCard title="Tasks by status" description="Where every task stands right now.">
           {totalTasks > 0 ? (
