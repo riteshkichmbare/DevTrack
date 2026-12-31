@@ -21,7 +21,8 @@ type LogoProps = {
 };
 
 /**
- * The DevTrack logo: a play mark inside an orbit, with two sparkles, on a white badge.
+ * The DevTrack logo: a play mark inside an orbit, with two sparkles, on a rounded tile that is
+ * white in light mode and near-black in dark mode.
  * The colours are fixed brand colours (blue to violet, with gold-pink sparkles), so the logo
  * looks the same whatever accent is chosen in Settings. Animations live in index.css (.dt-logo).
  */
@@ -36,8 +37,9 @@ export function Logo({ size = 32, glow = false, motion = 'still', intro = false,
       {glow && <span className="dt-logo-halo" aria-hidden="true" />}
       <span
         className={cn(
-          'dt-logo-badge size-full overflow-hidden rounded-full bg-white ring-1 ring-border',
-          glow ? 'shadow-[0_14px_40px_-12px_rgb(79_70_229/0.45)]' : 'shadow-sm',
+          // A small app-icon tile: white on light, near-black with a hairline edge on dark.
+          'dt-logo-badge size-full overflow-hidden rounded-[28%] bg-white ring-1 ring-black/[0.07] ring-inset dark:bg-[#16171a] dark:ring-white/10',
+          glow && 'shadow-[0_14px_40px_-16px_rgb(79_70_229/0.35)]',
         )}
       >
         <LogoArt inset className="size-full" />
@@ -49,9 +51,9 @@ export function Logo({ size = 32, glow = false, motion = 'still', intro = false,
 /** Logo + "DevTrack" name, for headers and the sidebar. */
 export function LogoWithName({ size = 32, className }: { size?: number; className?: string }) {
   return (
-    <span className={cn('inline-flex items-center gap-2.5', className)}>
+    <span className={cn('inline-flex items-center gap-2', className)}>
       <Logo size={size} />
-      <span className="text-lg font-bold tracking-tight">DevTrack</span>
+      <span className="text-[1.05rem] font-semibold tracking-[-0.02em]">DevTrack</span>
     </span>
   );
 }

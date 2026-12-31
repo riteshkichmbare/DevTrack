@@ -266,7 +266,7 @@
 /* Hover, on the logo itself or on the link/button around it: a lift and a play nudge. */
 :is(a, button):hover .dt-logo .dt-logo-badge,
 .dt-logo:hover .dt-logo-badge {
-  transform: translateY(-1px) rotate(-6deg) scale(1.06);
+  transform: translateY(-1px) scale(1.03);
 }
 :is(a, button):hover .dt-logo .dt-logo-play,
 .dt-logo:hover .dt-logo-play {
