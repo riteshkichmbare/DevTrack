@@ -6,6 +6,8 @@ export type User = {
   /** The organization to open after login; null when the user has none yet (show onboarding). */
   lastOrganizationId?: string | null;
   createdAt: string;
+  /** False when the account only signs in with Google (no password to confirm yet). */
+  hasPassword?: boolean;
 };
 
 export type LoginInput = { email: string; password: string };

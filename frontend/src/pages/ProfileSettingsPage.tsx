@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useMutation } from '@tanstack/react-query';
 import {
   Bell,
   Building2,
@@ -26,6 +27,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { ChangePasswordDialog } from '@/components/ChangePasswordDialog';
 import { DeleteAccountDialog } from '@/components/DeleteAccountDialog';
 import { EmailNotificationsCard } from '@/components/EmailNotificationsCard';
 import { PersonalizationCard } from '@/components/PersonalizationCard';
@@ -43,6 +45,7 @@ import { initials } from '@/lib/initials';
 import { ROLE_LABELS } from '@/lib/permissions';
 import { profileSchema, type ProfileFormValues } from '@/lib/validation';
 import { getErrorMessage } from '@/lib/errors';
+import * as authService from '@/services/auth';
 import { applyServerFieldErrors } from '@/lib/serverErrors';
 import { cn } from '@/lib/utils';
 import type { User } from '@/types/auth';
@@ -115,7 +118,7 @@ export function ProfileSettingsPage() {
           )}
           {section === 'personalization' && <PersonalizationCard />}
           {section === 'notifications' && <EmailNotificationsCard />}
-          {section === 'security' && <SecurityCard email={user.email} />}
+          {section === 'security' && <SecurityCard email={user.email} hasPassword={user.hasPassword !== false} />}
         </div>
       </div>
     </div>
@@ -367,9 +370,16 @@ function OrganizationsCard() {
   );
 }
 
-function SecurityCard({ email }: { email: string }) {
+function SecurityCard({ email, hasPassword }: { email: string; hasPassword: boolean }) {
   const logoutMutation = useLogout();
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  // Google-only accounts have no current password to confirm: email them a link to set one.
+  const sendLink = useMutation({
+    mutationFn: () => authService.forgotPassword(email),
+    onSuccess: () => toast.success('Check your inbox', { description: `We sent a link to set a password to ${email}.` }),
+    onError: (err) => toast.error(getErrorMessage(err)),
+  });
   const navigate = useNavigate();
 
   const logOut = () =>
@@ -392,11 +402,22 @@ function SecurityCard({ email }: { email: string }) {
             </span>
             <div className="min-w-0 flex-1">
               <p className="font-medium">Password</p>
-              <p className="text-sm text-muted-foreground">We will email you a link to set a new password.</p>
+              <p className="text-sm text-muted-foreground">
+                {hasPassword
+                  ? 'Change it any time. You will need your current password.'
+                  : 'You sign in with Google. Set a password to also log in with your email.'}
+              </p>
             </div>
-            <Button variant="outline" asChild>
-              <Link to="/forgot-password">Change password</Link>
-            </Button>
+            {hasPassword ? (
+              <Button variant="outline" onClick={() => setPasswordOpen(true)}>
+                Change password
+              </Button>
+            ) : (
+              <Button variant="outline" onClick={() => sendLink.mutate()} disabled={sendLink.isPending}>
+                {sendLink.isPending && <Loader2 className="animate-spin" />}
+                Email me a link
+              </Button>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-4 pt-5">
             <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-muted text-muted-foreground">
@@ -433,7 +454,8 @@ function SecurityCard({ email }: { email: string }) {
             Delete account
           </Button>
         </CardContent>
-        <DeleteAccountDialog email={email} open={deleteOpen} onOpenChange={setDeleteOpen} />
+        <DeleteAccountDialog email={email} hasPassword={hasPassword} open={deleteOpen} onOpenChange={setDeleteOpen} />
+        <ChangePasswordDialog open={passwordOpen} onOpenChange={setPasswordOpen} />
       </Card>
     </>
   );

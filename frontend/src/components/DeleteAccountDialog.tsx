@@ -22,10 +22,13 @@ type FieldErrors = { email?: string; password?: string };
  */
 export function DeleteAccountDialog({
   email: accountEmail,
+  hasPassword,
   open,
   onOpenChange,
 }: {
   email: string;
+  /** False for Google-only accounts: no password field. */
+  hasPassword: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -51,11 +54,12 @@ export function DeleteAccountDialog({
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
     if (!emailMatches) return;
+    if (hasPassword && !password) return setFieldErrors({ password: 'Enter your password to confirm' });
     setFieldErrors({});
     setFormError(null);
     setBlocking([]);
     try {
-      await deleteMutation.mutateAsync({ email: email.trim(), ...(password ? { password } : {}) });
+      await deleteMutation.mutateAsync({ email: email.trim(), ...(hasPassword ? { password } : {}) });
       toast.success('Your account was deleted');
       navigate('/login', { replace: true });
     } catch (err) {
@@ -136,25 +140,21 @@ export function DeleteAccountDialog({
             />
             <FieldError id="delete-email-error" message={fieldErrors.email} />
           </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="delete-password">Password</Label>
-            <Input
-              id="delete-password"
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              aria-invalid={Boolean(fieldErrors.password)}
-              aria-describedby={fieldErrors.password ? 'delete-password-error' : 'delete-password-hint'}
-            />
-            {fieldErrors.password ? (
+          {hasPassword && (
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="delete-password">Password</Label>
+              <Input
+                id="delete-password"
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                aria-invalid={Boolean(fieldErrors.password)}
+                aria-describedby={fieldErrors.password ? 'delete-password-error' : undefined}
+              />
               <FieldError id="delete-password-error" message={fieldErrors.password} />
-            ) : (
-              <p id="delete-password-hint" className="text-xs text-muted-foreground">
-                Signed up with Google and never set a password? Leave this empty.
-              </p>
-            )}
-          </div>
+            </div>
+          )}
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isDeleting}>

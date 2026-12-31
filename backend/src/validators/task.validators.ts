@@ -27,9 +27,10 @@ const labels = z
   })
   .refine((list) => list.length <= 10, 'At most 10 labels');
 
-/** A calendar day "YYYY-MM-DD", stored as midnight UTC. */
+/** A calendar day "YYYY-MM-DD" in 2000–2100 (catches typos like 0202 or 20255), stored as midnight UTC. */
 const dueDate = z.iso
   .date({ error: 'Due date must be a date like 2027-01-31' })
+  .refine((day) => day >= '2000-01-01' && day <= '2100-12-31', 'Due date must be between the years 2000 and 2100')
   .transform((day) => new Date(`${day}T00:00:00.000Z`));
 
 /** Order inside a column, chosen by the client between its new neighbours (see docs/api.md). */

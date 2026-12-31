@@ -23,7 +23,9 @@ import { google, isGoogleConfigured } from '../utils/google.js';
 import { signToken } from '../utils/jwt.js';
 import { logger } from '../utils/logger.js';
 import { mailer } from '../utils/mailer.js';
+import { EMAIL_AS_PASSWORD_MESSAGE, isEmailAsPassword } from '../validators/auth.validators.js';
 import type {
+  ChangePasswordInput,
   DeleteAccountInput,
   ForgotPasswordInput,
   LoginInput,
@@ -47,6 +49,15 @@ function isDuplicateKeyError(err: unknown): boolean {
 
 function sha256(value: string): string {
   return createHash('sha256').update(value).digest('hex');
+}
+
+/**
+ * The user as sent to the client, plus hasPassword: false for accounts that only sign in with
+ * Google, so the profile page offers "set a password" instead of asking for a current one.
+ */
+async function userWithPasswordFlag(user: InstanceType<typeof UserModel>, hasPassword?: boolean) {
+  const has = hasPassword ?? Boolean(await UserModel.exists({ _id: user._id, passwordHash: { $exists: true, $nin: [null, ''] } }));
+  return { ...user.toJSON(), hasPassword: has };
 }
 
 /** Sends an email without making the request wait for it; failures are logged, not shown to the user. */
@@ -75,7 +86,7 @@ export async function register(_req: Request, res: Response) {
   }
 
   setAuthCookie(res, signToken(user.id));
-  sendSuccess(res, { user }, 201);
+  sendSuccess(res, { user: await userWithPasswordFlag(user, true) }, 201);
 }
 
 export async function login(_req: Request, res: Response) {
@@ -90,7 +101,7 @@ export async function login(_req: Request, res: Response) {
   }
 
   setAuthCookie(res, signToken(user.id));
-  sendSuccess(res, { user });
+  sendSuccess(res, { user: await userWithPasswordFlag(user, true) });
 }
 
 export function logout(_req: Request, res: Response) {
@@ -111,7 +122,7 @@ export async function me(req: Request, res: Response) {
     }
   }
 
-  sendSuccess(res, { user });
+  sendSuccess(res, { user: await userWithPasswordFlag(user) });
 }
 
 /** PATCH /auth/me: update the logged-in user's own profile (currently just the name). */
@@ -122,12 +133,45 @@ export async function updateMe(req: Request, res: Response) {
   user.name = name;
   await user.save();
 
-  sendSuccess(res, { user });
+  sendSuccess(res, { user: await userWithPasswordFlag(user) });
 }
 
 /** A form error the frontend shows under one field (same shape as zod validation errors). */
 function fieldError(field: string, message: string) {
   return new ApiError(400, message, 'VALIDATION_ERROR', [{ path: [field], message }]);
+}
+
+/**
+ * POST /auth/change-password: a logged-in user sets a new password after confirming the current
+ * one. Every other session is logged out (like a reset); this one gets a fresh cookie and stays in.
+ */
+export async function changePassword(req: Request, res: Response) {
+  const { currentPassword, newPassword } = res.locals.validated.body as ChangePasswordInput;
+  const user = await UserModel.findById(req.user!._id).select('+passwordHash');
+  if (!user) throw ApiError.unauthorized();
+
+  if (!user.passwordHash) {
+    throw new ApiError(
+      400,
+      'You sign in with Google and have no password yet. Use "Email me a link" to set one.',
+      'NO_PASSWORD',
+    );
+  }
+  if (!(await bcrypt.compare(currentPassword, user.passwordHash))) {
+    throw fieldError('currentPassword', 'Incorrect password');
+  }
+  if (isEmailAsPassword(newPassword, user.email)) throw fieldError('newPassword', EMAIL_AS_PASSWORD_MESSAGE);
+
+  user.passwordHash = await bcrypt.hash(newPassword, BCRYPT_COST);
+  user.passwordResetTokenHash = undefined; // an unused reset link must not undo this
+  user.passwordResetExpires = undefined;
+  user.passwordChangedAt = new Date(); // logs out every existing session (see requireAuth)
+  await user.save();
+
+  // Issued after passwordChangedAt (same second counts as after), so this session stays valid.
+  setAuthCookie(res, signToken(user.id));
+  sendInBackground(passwordChangedEmail(user.email, user.name));
+  sendSuccess(res, { message: 'Your password has been changed. Other devices have been logged out.' });
 }
 
 /**
@@ -227,6 +271,7 @@ export async function resetPassword(_req: Request, res: Response) {
   if (!user) {
     throw new ApiError(400, 'This reset link is invalid or has expired. Please request a new one.', 'INVALID_RESET_TOKEN');
   }
+  if (isEmailAsPassword(password, user.email)) throw fieldError('password', EMAIL_AS_PASSWORD_MESSAGE);
 
   user.passwordHash = await bcrypt.hash(password, BCRYPT_COST);
   user.passwordResetTokenHash = undefined; // one-time use

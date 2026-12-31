@@ -97,6 +97,9 @@ describe('POST /api/v1/auth/register', () => {
     ['email longer than 254 characters', { ...validUser, email: `${'a'.repeat(250)}@example.com` }],
     ['empty email', { ...validUser, email: '' }],
     ['short password', { ...validUser, password: 'short' }],
+    ['password without a number', { ...validUser, password: 'onlyletters' }],
+    ['password without a letter', { ...validUser, password: '1234567890' }],
+    ['password that is the email', { ...validUser, email: 'shreya1@example.com', password: 'Shreya1@example.com' }],
     ['missing name', { email: validUser.email, password: validUser.password }],
   ])('returns 400 for %s', async (_label, body) => {
     const res = await request(app).post('/api/v1/auth/register').send(body);
@@ -308,6 +311,22 @@ describe('POST /api/v1/auth/reset-password', () => {
 
     const res = await request(app).get('/api/v1/auth/me').set('Cookie', `${AUTH_COOKIE_NAME}=${oldToken}`);
     expect(res.status).toBe(401);
+  });
+
+  it('returns 400 when the new password has no number', async () => {
+    const { token } = await requestReset();
+    const res = await request(app).post('/api/v1/auth/reset-password').send({ token, password: 'onlyletters' });
+    expect(res.status).toBe(400);
+    expect(res.body.error.details[0].message).toBe('Password must include a letter and a number');
+  });
+
+  it('returns 400 when the new password is the account email', async () => {
+    await request(app).post('/api/v1/auth/register').send({ ...validUser, email: 'shreya1@example.com' });
+    const emails = captureEmails();
+    await request(app).post('/api/v1/auth/forgot-password').send({ email: 'shreya1@example.com' });
+    const res = await request(app).post('/api/v1/auth/reset-password').send({ token: emails.resetToken(), password: 'shreya1@example.com' });
+    expect(res.status).toBe(400);
+    expect(res.body.error.details[0].path).toEqual(['password']);
   });
 
   it('returns 400 when the new password is too short', async () => {
