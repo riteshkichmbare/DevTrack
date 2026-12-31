@@ -1,11 +1,16 @@
 /**
  * Stress data: adds a "Big Corp" organization with many projects, people and tasks, to check that
  * pages stay fast and readable with a lot of data. Run AFTER `npm run seed` (it adds Ritesh as
- * owner of Big Corp):
+ * owner of Big Corp). Both use the same local database, devtrack_seed, unless SEED_MONGODB_URI says
+ * otherwise:
  *
- *   SEED_MONGODB_URI=mongodb://127.0.0.1:27017/devtrack_dev npm run seed:large
+ *   npm run seed
+ *   npm run seed:large
  *
- * Optional: PROJECTS=80 MEMBERS=150 TASKS=30000. Refuses any database that is not on this machine.
+ * Then open it: MONGODB_URI=mongodb://127.0.0.1:27017/devtrack_seed npm run dev
+ *
+ * Optional: PROJECTS=80 MEMBERS=150 TASKS=30000. Like the normal seed, it NEVER uses MONGODB_URI
+ * from .env (that may be the real Atlas database) and refuses any database not on this machine.
  */
 import mongoose from 'mongoose';
 import { MembershipModel } from '../src/models/membership.model.js';
@@ -14,9 +19,9 @@ import { ProjectModel } from '../src/models/project.model.js';
 import { TASK_PRIORITIES, TASK_STATUSES, TaskModel } from '../src/models/task.model.js';
 import { UserModel } from '../src/models/user.model.js';
 
-const uri = process.env.SEED_MONGODB_URI;
-if (!uri || !/^mongodb:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(uri)) {
-  console.error('Set SEED_MONGODB_URI to a LOCAL database, e.g. mongodb://127.0.0.1:27017/devtrack_dev');
+const uri = process.env.SEED_MONGODB_URI ?? 'mongodb://127.0.0.1:27017/devtrack_seed'; // same default as npm run seed
+if (!/^mongodb:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(uri)) {
+  console.error(`Refusing ${uri.replace(/\/\/[^@]*@/, '//<hidden>@')}: seed:large only writes to a database on this machine.`);
   process.exit(1);
 }
 
@@ -35,7 +40,7 @@ const pick = <T>(list: readonly T[], i: number) => list[i % list.length]!;
 async function main() {
   await mongoose.connect(uri!);
   const owner = await UserModel.findOne({ email: 'ritesh@devtrack.test' });
-  if (!owner) throw new Error('Run `npm run seed` first: Ritesh owns Big Corp.');
+  if (!owner) throw new Error(`Run \`npm run seed\` first (same database, ${uri}): Ritesh owns Big Corp.`);
 
   const old = await OrganizationModel.findOne({ slug: 'big-corp' });
   if (old) {
