@@ -18,10 +18,8 @@ import { logger } from '../utils/logger.js';
 const VERSION_TTL_SECONDS = 7 * 24 * 60 * 60;
 const versionKey = (orgId: string) => `devtrack:org:${orgId}:v`;
 
-async function orgVersion(orgId: string): Promise<string> {
-  const cache = getCache();
-  return (cache && (await cache.get(versionKey(orgId)))) ?? '0';
-}
+/** What is stored: the organization version it was read at, and the response body. */
+type Entry = { v: string; b: string };
 
 /** Makes every cached read for this organization stale. */
 export async function invalidateOrganizationCache(orgId: string): Promise<void> {
@@ -44,12 +42,16 @@ export function cacheResponse(ttlSeconds: number): RequestHandler {
     const orgId = req.organization?._id ? String(req.organization._id) : null;
     if (!cache || !orgId || !req.user || req.method !== 'GET') return next();
 
-    let key: string;
+    // The version and the entry come back in ONE round trip; the entry counts only if it was
+    // stored at the current version.
+    const key = `devtrack:org:${orgId}:u:${String(req.user._id)}:${req.originalUrl}`;
+    let version: string;
     try {
-      key = `devtrack:org:${orgId}:${await orgVersion(orgId)}:${String(req.user._id)}:${req.originalUrl}`;
-      const hit = await cache.get(key);
-      if (hit !== null) {
-        res.set('X-Cache', 'HIT').type('application/json').send(hit);
+      const [storedVersion, raw] = await cache.mget([versionKey(orgId), key]);
+      version = storedVersion ?? '0';
+      const entry = raw ? (JSON.parse(raw) as Entry) : null;
+      if (entry && entry.v === version) {
+        res.set('X-Cache', 'HIT').type('application/json').send(entry.b);
         return;
       }
     } catch (err) {
@@ -61,7 +63,8 @@ export function cacheResponse(ttlSeconds: number): RequestHandler {
     const json = res.json.bind(res) as Response['json'];
     res.json = ((body: unknown) => {
       if (res.statusCode === 200) {
-        cache.set(key, JSON.stringify(body), ttlSeconds).catch(() => {});
+        const entry: Entry = { v: version, b: JSON.stringify(body) };
+        cache.set(key, JSON.stringify(entry), ttlSeconds).catch(() => {});
       }
       return json(body);
     }) as Response['json'];

@@ -10,6 +10,8 @@ import { logger } from '../utils/logger.js';
 export interface CacheStore {
   readonly kind: 'redis' | 'memory';
   get(key: string): Promise<string | null>;
+  /** Several keys in one round trip. */
+  mget(keys: string[]): Promise<(string | null)[]>;
   set(key: string, value: string, ttlSeconds: number): Promise<void>;
   /** Adds 1 and returns the new value (starts at 1). */
   incr(key: string, ttlSeconds: number): Promise<number>;
@@ -29,6 +31,9 @@ class MemoryStore implements CacheStore {
     }
     return entry.value;
   }
+  async mget(keys: string[]) {
+    return Promise.all(keys.map((k) => this.get(k)));
+  }
   async set(key: string, value: string, ttlSeconds: number) {
     this.entries.set(key, { value, expires: Date.now() + ttlSeconds * 1000 });
   }
@@ -43,13 +48,35 @@ class MemoryStore implements CacheStore {
 }
 
 /** Every Redis call gives up after this long: a slow cache must not slow the API down. */
-const REDIS_TIMEOUT_MS = 250;
+const REDIS_TIMEOUT_MS = env.REDIS_TIMEOUT_MS;
+/** After this many failed calls in a row, skip Redis for BREAKER_PAUSE_MS instead of waiting on it. */
+const BREAKER_FAILURES = 3;
+const BREAKER_PAUSE_MS = 60_000;
 
-function withTimeout<T>(promise: Promise<T>): Promise<T> {
-  return Promise.race([
-    promise,
-    new Promise<T>((_, reject) => setTimeout(() => reject(new Error('Redis timeout')), REDIS_TIMEOUT_MS)),
-  ]);
+let failuresInARow = 0;
+let pausedUntil = 0;
+
+async function withTimeout<T>(promise: Promise<T>): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    const result = await Promise.race([
+      promise,
+      new Promise<T>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Redis timeout')), REDIS_TIMEOUT_MS);
+      }),
+    ]);
+    failuresInARow = 0;
+    return result;
+  } catch (err) {
+    failuresInARow += 1;
+    if (failuresInARow >= BREAKER_FAILURES && pausedUntil < Date.now()) {
+      pausedUntil = Date.now() + BREAKER_PAUSE_MS;
+      logger.warn(`Cache: Redis is too slow or failing (${(err as Error).message}); skipping it for ${BREAKER_PAUSE_MS / 1000}s`);
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 class RedisStore implements CacheStore {
@@ -58,6 +85,9 @@ class RedisStore implements CacheStore {
 
   async get(key: string) {
     return withTimeout(this.client.get(key));
+  }
+  async mget(keys: string[]) {
+    return withTimeout(this.client.mGet(keys));
   }
   async set(key: string, value: string, ttlSeconds: number) {
     await withTimeout(this.client.set(key, value, { expiration: { type: 'EX', value: ttlSeconds } }));
@@ -74,16 +104,16 @@ class RedisStore implements CacheStore {
 let store: CacheStore | null = env.NODE_ENV === 'test' && !env.REDIS_URL ? new MemoryStore() : null;
 let redisReady = false;
 
-/** The cache, or null when there is none (or Redis is not connected right now). */
+/** The cache, or null when there is none (or Redis is not connected, or paused for being slow). */
 export function getCache(): CacheStore | null {
-  if (store?.kind === 'redis' && !redisReady) return null;
+  if (store?.kind === 'redis' && (!redisReady || pausedUntil > Date.now())) return null;
   return store;
 }
 
 /** What /health reports. */
-export function cacheStatus(): 'redis' | 'memory' | 'unavailable' | 'off' {
+export function cacheStatus(): 'redis' | 'memory' | 'unavailable' | 'paused' | 'off' {
   if (!store) return 'off';
-  if (store.kind === 'redis') return redisReady ? 'redis' : 'unavailable';
+  if (store.kind === 'redis') return !redisReady ? 'unavailable' : pausedUntil > Date.now() ? 'paused' : 'redis';
   return 'memory';
 }
 

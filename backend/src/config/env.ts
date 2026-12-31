@@ -6,6 +6,8 @@ const envSchema = z.object({
   CLIENT_URL: z.string().url().default('http://localhost:5173'),
   // Optional. redis://... turns on response caching; without it the API runs uncached.
   // An empty REDIS_URL= (as in .env.example) means "no cache", not an invalid URL.
+  // How long one Redis call may take before the request goes to MongoDB instead.
+  REDIS_TIMEOUT_MS: z.coerce.number().int().positive().default(250),
   REDIS_URL: z.preprocess((v) => (v === '' ? undefined : v), z.string().url().optional()),
   MONGODB_URI: z.string().min(1).default('mongodb://127.0.0.1:27017/devtrack'),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
