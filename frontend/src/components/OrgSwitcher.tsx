@@ -24,7 +24,7 @@ export function OrgSwitcher({ currentOrgId }: { currentOrgId?: string }) {
   const navigate = useNavigate();
   const [createOpen, setCreateOpen] = useState(false);
 
-  if (isLoading) return <Skeleton className="h-11 w-full" />;
+  if (isLoading) return <Skeleton className="h-8 w-full" />;
 
   const current = orgs?.find((o) => o.id === currentOrgId);
 
@@ -32,17 +32,17 @@ export function OrgSwitcher({ currentOrgId }: { currentOrgId?: string }) {
     <>
       <DropdownMenu>
         <DropdownMenuTrigger
-          className="flex w-full items-center gap-2 rounded-md border bg-background px-2 py-2 text-left text-sm outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none hover:bg-sidebar-accent/70 focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-sidebar-accent"
           aria-label="Switch organization"
         >
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-xs font-semibold text-primary-foreground">
+          <span className="flex size-5 shrink-0 items-center justify-center rounded bg-primary text-[0.65rem] font-semibold text-primary-foreground">
             {current ? orgInitial(current.name) : '?'}
           </span>
-          <span className="flex min-w-0 flex-1 flex-col">
+          <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
             <span className="truncate font-medium">{current?.name ?? 'Select organization'}</span>
-            {current && <span className="truncate text-xs text-muted-foreground">{ROLE_LABELS[current.role]}</span>}
+            {current && <span className="shrink-0 text-xs text-muted-foreground">{ROLE_LABELS[current.role]}</span>}
           </span>
-          <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" />
+          <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-64">
           <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Organizations</DropdownMenuLabel>

@@ -25,7 +25,7 @@ export function RouteError() {
   return (
     <div className="page-enter flex min-h-svh flex-col items-center justify-center gap-4 px-6 text-center">
       <Logo size={72} glow motion="calm" />
-      <h1 className="mt-2 text-2xl font-bold tracking-tight">{title}</h1>
+      <h1 className="mt-2 text-[1.45rem] font-semibold">{title}</h1>
       <p className="max-w-sm text-muted-foreground">{text}</p>
       <div className="flex gap-2">
         <Button onClick={() => window.location.reload()}>

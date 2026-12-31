@@ -64,7 +64,7 @@ export function OrgSettingsPage() {
   return (
     <div className="stagger-in mx-auto flex max-w-2xl flex-col gap-6">
       <div>
-        <h1 className="text-3xl font-bold">Organization settings</h1>
+        <h1 className="text-[1.45rem] font-semibold">Organization settings</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Details for {org.name}. Your own name, theme and password are in{' '}
           <Link to="/app/settings/profile" className="font-medium text-primary hover:underline">

@@ -298,12 +298,12 @@ export function CommandPaletteButton() {
     <Button
       variant="outline"
       onClick={openCommandPalette}
-      className="h-9 gap-2 px-2.5 text-muted-foreground sm:w-60 sm:justify-start"
+      className="h-8 gap-2 px-2.5 font-normal text-muted-foreground sm:w-56 sm:justify-start"
       aria-label="Search (Ctrl+K)"
     >
       <Search />
       <span className="hidden sm:inline">Search…</span>
-      <CommandShortcut className="ml-auto hidden rounded border bg-muted px-1.5 py-0.5 font-sans text-[11px] tracking-normal sm:inline">
+      <CommandShortcut className="ml-auto hidden rounded-sm border px-1 py-px font-sans text-[10.5px] tracking-normal sm:inline">
         {isMac ? '⌘K' : 'Ctrl K'}
       </CommandShortcut>
     </Button>

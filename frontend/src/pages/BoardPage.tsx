@@ -319,7 +319,7 @@ export function BoardPage() {
         </Link>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
           <div className="flex min-w-0 items-center gap-3">
-            <h1 className="truncate text-3xl font-bold md:text-4xl">{project.name}</h1>
+            <h1 className="truncate text-[1.45rem] font-semibold">{project.name}</h1>
             <Badge variant="secondary" className="tabular-nums">
               {project.key}
             </Badge>

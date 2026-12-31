@@ -44,13 +44,6 @@ export const PRIORITY_LABELS: Record<TaskPriority, string> = {
 };
 
 /** Soft pill colours: calm for low, warmer as it gets more pressing. */
-export const PRIORITY_BADGE: Record<TaskPriority, string> = {
-  low: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300',
-  medium: 'bg-amber-50 text-amber-700 dark:bg-amber-400/10 dark:text-amber-300',
-  high: 'bg-orange-50 text-orange-700 dark:bg-orange-400/10 dark:text-orange-300',
-  urgent: 'bg-rose-50 text-rose-700 dark:bg-rose-400/15 dark:text-rose-300',
-};
-
 /** Today as "YYYY-MM-DD" in the user's own time zone (due dates are calendar days). */
 export function todayString(now = new Date()): string {
   const y = now.getFullYear();

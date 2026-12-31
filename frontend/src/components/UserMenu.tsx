@@ -30,9 +30,9 @@ export function UserMenu() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label="Open user menu">
-        <Avatar>
+        <Avatar className="size-7">
           {user.avatarUrl && <AvatarImage src={user.avatarUrl} alt="" />}
-          <AvatarFallback className="bg-primary-soft font-semibold text-accent-foreground">{initials(user.name)}</AvatarFallback>
+          <AvatarFallback className="bg-muted text-xs font-medium">{initials(user.name)}</AvatarFallback>
         </Avatar>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">

@@ -5,10 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation } from '@tanstack/react-query';
 import {
   Bell,
-  Building2,
   ChevronRight,
-  CircleCheckBig,
-  ListTodo,
   CalendarDays,
   KeyRound,
   Loader2,
@@ -97,9 +94,9 @@ export function ProfileSettingsPage() {
               onClick={() => open(id)}
               aria-current={section === id ? 'page' : undefined}
               className={cn(
-                'flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+                'flex h-8 shrink-0 items-center gap-2.5 rounded-md px-2.5 text-left text-sm font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
                 section === id
-                  ? 'bg-primary-soft text-accent-foreground'
+                  ? 'bg-accent text-foreground'
                   : 'text-muted-foreground hover:bg-muted hover:text-foreground',
               )}
             >
@@ -141,69 +138,59 @@ function useMyWork() {
   };
 }
 
-type Stat = { label: string; short?: string; value: number; icon: LucideIcon; tone: string };
+type Stat = { label: string; short?: string; value: number };
 
-/** A banner in the accent colour with a large avatar, the name, the basics and your numbers. */
+/** Avatar, name and the basics, with your numbers in a hairline strip beside them. */
 function ProfileHeader({ user }: { user: User }) {
   const { totals, loading } = useMyWork();
   const stats: Stat[] = [
-    { label: totals.orgs === 1 ? 'Organization' : 'Organizations', short: totals.orgs === 1 ? 'Org' : 'Orgs', value: totals.orgs, icon: Building2, tone: 'bg-primary-soft text-primary' },
-    { label: 'Open for you', value: totals.assigned, icon: ListTodo, tone: 'bg-amber-50 text-amber-600 dark:bg-amber-400/10 dark:text-amber-300' },
-    { label: 'Done this week', value: totals.doneThisWeek, icon: CircleCheckBig, tone: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-400/10 dark:text-emerald-300' },
+    { label: totals.orgs === 1 ? 'Organization' : 'Organizations', short: totals.orgs === 1 ? 'Org' : 'Orgs', value: totals.orgs },
+    { label: 'Open for you', value: totals.assigned },
+    { label: 'Done this week', value: totals.doneThisWeek },
   ];
 
   return (
-    <Card className="gap-0 overflow-hidden py-0">
-      <div className="profile-banner relative h-28 md:h-36" aria-hidden>
-        <div className="profile-banner-dots absolute inset-0" />
-      </div>
-      <div className="flex flex-col gap-5 px-5 pt-4 pb-5 sm:px-7 lg:flex-row lg:items-end lg:justify-between">
-        <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-end">
-          <Avatar className="profile-avatar -mt-16 size-24 shrink-0 rounded-full md:-mt-20 md:size-28">
-            {user.avatarUrl && <AvatarImage src={user.avatarUrl} alt="" />}
-            <AvatarFallback className="bg-primary-soft text-3xl font-bold text-accent-foreground">
-              {initials(user.name)}
-            </AvatarFallback>
-          </Avatar>
-          <div className="flex min-w-0 flex-col gap-1.5 sm:pb-1">
-            <h1 className="truncate text-2xl font-bold md:text-3xl">{user.name}</h1>
-            <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted-foreground">
-              <span className="flex min-w-0 items-center gap-1.5">
-                <Mail className="size-4 shrink-0" aria-hidden />
-                <span className="truncate">{user.email}</span>
-              </span>
-              <span className="flex items-center gap-1.5">
-                <CalendarDays className="size-4 shrink-0" aria-hidden />
-                Member since {memberSince.format(new Date(user.createdAt))}
-              </span>
-            </div>
+    <section aria-label="Your profile" className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex min-w-0 items-center gap-4">
+        <Avatar className="size-14 shrink-0 rounded-full">
+          {user.avatarUrl && <AvatarImage src={user.avatarUrl} alt="" />}
+          <AvatarFallback className="bg-muted text-lg font-medium">{initials(user.name)}</AvatarFallback>
+        </Avatar>
+        <div className="flex min-w-0 flex-col gap-1">
+          <h1 className="truncate text-[1.45rem] font-semibold">{user.name}</h1>
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+            <span className="flex min-w-0 items-center gap-1.5">
+              <Mail className="size-3.5 shrink-0" aria-hidden />
+              <span className="truncate">{user.email}</span>
+            </span>
+            <span className="flex items-center gap-1.5">
+              <CalendarDays className="size-3.5 shrink-0" aria-hidden />
+              Member since {memberSince.format(new Date(user.createdAt))}
+            </span>
           </div>
         </div>
-
-        <dl className="grid grid-cols-3 gap-2 sm:gap-3 lg:w-auto">
-          {stats.map(({ label, short, value, icon: Icon, tone }) => (
-            <div key={label} className="flex min-w-0 flex-col gap-2 rounded-2xl border bg-background/60 p-3 lg:w-36">
-              <span className={cn('grid size-8 place-items-center rounded-lg', tone)}>
-                <Icon className="size-4" aria-hidden />
-              </span>
-              <dd className="text-2xl leading-none font-bold tabular-nums">
-                {loading ? <Skeleton className="h-6 w-8" /> : <CountUp value={value} />}
-              </dd>
-              <dt className="text-xs leading-tight text-muted-foreground">
-                {short ? (
-                  <>
-                    <span className="sm:hidden">{short}</span>
-                    <span className="hidden sm:inline">{label}</span>
-                  </>
-                ) : (
-                  label
-                )}
-              </dt>
-            </div>
-          ))}
-        </dl>
       </div>
-    </Card>
+
+      <dl className="grid grid-cols-3 gap-px overflow-hidden rounded-xl border bg-border">
+        {stats.map(({ label, short, value }) => (
+          <div key={label} className="flex min-w-0 flex-col-reverse gap-0.5 bg-card px-4 py-2.5 lg:w-36">
+            <dt className="text-xs leading-tight text-muted-foreground">
+              {short ? (
+                <>
+                  <span className="sm:hidden">{short}</span>
+                  <span className="hidden sm:inline">{label}</span>
+                </>
+              ) : (
+                label
+              )}
+            </dt>
+            <dd className="text-xl leading-tight font-semibold tracking-[-0.02em] tabular-nums">
+              {loading ? <Skeleton className="h-6 w-8" /> : <CountUp value={value} />}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }
 
@@ -322,11 +309,11 @@ function OrganizationsCard() {
               <li key={org.id}>
                 <Link
                   to={orgPath(org.slug)}
-                  className="group -mx-2 flex items-center gap-3 rounded-xl px-2 py-3 transition-colors hover:bg-muted"
+                  className="group -mx-2 flex items-center gap-3 rounded-md px-2 py-2.5 transition-colors hover:bg-muted"
                 >
                   <span
                     className={cn(
-                      'grid size-10 shrink-0 place-items-center rounded-xl text-sm font-bold text-white',
+                      'grid size-7 shrink-0 place-items-center rounded-md text-xs font-semibold text-white',
                       solidTone(org.slug),
                     )}
                     aria-hidden

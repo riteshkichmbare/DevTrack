@@ -16,8 +16,8 @@ import { ChartTooltip, percent, Swatch, useElementWidth } from './ChartTooltip';
 export type RingItem = { id: string; label: string; short?: string; done: number; total: number };
 
 const RING_SWEEP = 270; // 100% = three quarters of a circle, leaving the top-left free for labels
-const RING_STROKE = 13;
-const RING_GAP = 7;
+const RING_STROKE = 9;
+const RING_GAP = 9;
 const RING_OUTER = 104;
 
 /**
@@ -129,7 +129,7 @@ export function RadialRings({ items }: { items: RingItem[] }) {
 export type Slice = { id: string; label: string; value: number; color: string };
 
 const DONUT_R = 74;
-const DONUT_STROKE = 24;
+const DONUT_STROKE = 14;
 const DONUT_GAP = 1.6; // degrees of surface between slices
 
 /** A donut with the total (or the hovered slice) in the middle and a legend with counts. */
@@ -165,7 +165,7 @@ export function DonutChart({ slices, centerLabel }: { slices: Slice[]; centerLab
               r={DONUT_R}
               fill="none"
               stroke={a.color}
-              strokeWidth={active === a.id ? DONUT_STROKE + 6 : DONUT_STROKE}
+              strokeWidth={active === a.id ? DONUT_STROKE + 4 : DONUT_STROKE}
               pathLength={360}
               strokeDasharray={`${on ? a.sweep : 0} 360`}
               transform={`rotate(${a.start - 90} ${c} ${c})`}
@@ -181,7 +181,7 @@ export function DonutChart({ slices, centerLabel }: { slices: Slice[]; centerLab
         </svg>
         <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">
           <div>
-            <p className="text-3xl font-bold tabular-nums">{formatCount(hovered ? hovered.value : totalShown)}</p>
+            <p className="text-[1.75rem] font-semibold tracking-[-0.03em] tabular-nums">{formatCount(hovered ? hovered.value : totalShown)}</p>
             <p className="max-w-24 text-xs text-muted-foreground">{hovered ? hovered.label : centerLabel}</p>
           </div>
         </div>
@@ -268,7 +268,7 @@ export function AreaTrend({ points, unit }: { points: { date: string; count: num
         <svg width={width} height={height} role="img" aria-label={`${total} ${total === 1 ? unit[0] : unit[1]} in the last ${points.length} days`}>
           <defs>
             <linearGradient id="trend-fill" x1="0" x2="0" y1="0" y2="1">
-              <stop offset="0%" stopColor="var(--primary)" stopOpacity={0.28} />
+              <stop offset="0%" stopColor="var(--primary)" stopOpacity={0.14} />
               <stop offset="100%" stopColor="var(--primary)" stopOpacity={0} />
             </linearGradient>
           </defs>
@@ -293,12 +293,12 @@ export function AreaTrend({ points, unit }: { points: { date: string; count: num
           ))}
           <g className="chart-reveal">
             <path d={area} fill="url(#trend-fill)" />
-            <path d={line} fill="none" stroke="var(--primary)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+            <path d={line} fill="none" stroke="var(--primary)" strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" />
           </g>
           {current && index !== null && (
             <g pointerEvents="none">
               <line x1={x(index)} x2={x(index)} y1={pad.top} y2={y(0)} stroke="var(--muted-foreground)" strokeOpacity={0.4} />
-              <circle cx={x(index)} cy={y(current.count)} r={5} fill="var(--primary)" stroke="var(--card)" strokeWidth={2} />
+              <circle cx={x(index)} cy={y(current.count)} r={3.5} fill="var(--primary)" stroke="var(--card)" strokeWidth={2} />
             </g>
           )}
           <rect
@@ -344,14 +344,14 @@ export function BarList({ items }: { items: BarItem[] }) {
   const on = useAppear();
   const max = Math.max(1, ...items.map((i) => i.value));
   return (
-    <ul className="flex flex-col gap-3">
+    <ul className="flex flex-col gap-2.5">
       {items.map((item) => (
         <li key={item.id} className="flex flex-col gap-1">
           <div className="flex items-baseline justify-between gap-3 text-sm">
-            <span className={cn('truncate', item.muted ? 'text-muted-foreground italic' : 'font-medium')}>{item.label}</span>
-            <span className="font-semibold tabular-nums">{formatCount(item.value)}</span>
+            <span className={cn('truncate', item.muted && 'text-muted-foreground')}>{item.label}</span>
+            <span className="text-muted-foreground tabular-nums">{formatCount(item.value)}</span>
           </div>
-          <div className="h-2 overflow-hidden rounded-full bg-chart-track">
+          <div className="h-1 overflow-hidden rounded-full bg-chart-track">
             <div
               className="h-full rounded-full transition-[width] duration-1000 ease-[cubic-bezier(0.22,1,0.36,1)]"
               style={{
@@ -377,7 +377,7 @@ export function SegmentedBar({ parts, ariaLabel }: { parts: Slice[]; ariaLabel: 
   const total = parts.reduce((n, p) => n + p.value, 0);
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex h-4 w-full gap-0.5 overflow-hidden rounded-full bg-chart-track" role="img" aria-label={ariaLabel}>
+      <div className="flex h-2 w-full gap-0.5 overflow-hidden rounded-sm bg-chart-track" role="img" aria-label={ariaLabel}>
         {parts
           .filter((p) => p.value > 0)
           .map((p) => (
@@ -395,7 +395,7 @@ export function SegmentedBar({ parts, ariaLabel }: { parts: Slice[]; ariaLabel: 
         {parts.map((p) => (
           <li
             key={p.id}
-            className={cn('flex flex-col gap-0.5 rounded-xl border px-3 py-2 transition-colors', active === p.id && 'bg-muted')}
+            className={cn('flex flex-col gap-0.5 rounded-lg border px-3 py-2 transition-colors', active === p.id && 'bg-muted')}
             onMouseEnter={() => p.value > 0 && setActive(p.id)}
             onMouseLeave={() => setActive(null)}
           >
@@ -403,7 +403,7 @@ export function SegmentedBar({ parts, ariaLabel }: { parts: Slice[]; ariaLabel: 
               <Swatch color={p.color} />
               {p.label}
             </span>
-            <span className="text-lg font-bold tabular-nums">
+            <span className="text-lg font-semibold tracking-[-0.02em] tabular-nums">
               {formatCount(p.value)}
               <span className="ml-1 text-xs font-medium text-muted-foreground">{percent(p.value, total)}%</span>
             </span>
@@ -422,7 +422,7 @@ export function Gauge({ value, total, caption }: { value: number; total: number;
   const pct = percent(value, total);
   const pctShown = useCountUp(pct);
   const r = 86;
-  const stroke = 18;
+  const stroke = 12;
   const w = r * 2 + stroke + 4;
   const h = r + stroke / 2 + 6;
   const cx = w / 2;
@@ -446,7 +446,7 @@ export function Gauge({ value, total, caption }: { value: number; total: number;
         )}
       </svg>
       <div className="absolute inset-x-0 bottom-0 text-center">
-        <p className="text-4xl font-bold tabular-nums">{pctShown}%</p>
+        <p className="text-[2.1rem] font-semibold tracking-[-0.035em] tabular-nums">{pctShown}%</p>
         <p className="text-xs text-muted-foreground">
           {formatCount(value)} of {formatCount(total)} {caption}
         </p>
@@ -465,7 +465,7 @@ export function ColumnChart({ items }: { items: Slice[] }) {
     <div className="flex h-56 items-end gap-2 sm:gap-3" role="list" aria-label="Tasks by status">
       {items.map((item) => (
         <div key={item.id} role="listitem" className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5">
-          <span className="text-sm font-semibold tabular-nums">{formatCount(item.value)}</span>
+          <span className="text-sm text-muted-foreground tabular-nums">{formatCount(item.value)}</span>
           <div className="flex w-full max-w-12 flex-1 items-end">
             <div
               className="w-full rounded-t-[4px] transition-[height] duration-1000 ease-[cubic-bezier(0.22,1,0.36,1)]"
@@ -473,7 +473,7 @@ export function ColumnChart({ items }: { items: Slice[] }) {
             />
           </div>
           <div className="h-px w-full bg-border" />
-          <span className="line-clamp-2 h-7 w-full text-center text-[11px] leading-tight break-words text-muted-foreground">
+          <span className="line-clamp-2 h-7 w-full text-center text-[11px] leading-tight [overflow-wrap:normal] [word-break:keep-all] text-muted-foreground">
             {item.label}
           </span>
         </div>

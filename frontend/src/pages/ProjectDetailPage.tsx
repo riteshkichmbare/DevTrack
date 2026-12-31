@@ -71,7 +71,7 @@ export function ProjectDetailPage() {
           )}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-3xl font-bold tracking-tight">{project.name}</h1>
+          <h1 className="text-[1.45rem] font-semibold">{project.name}</h1>
           <div className="flex flex-wrap gap-2">
             {project.canManage && !archived && (
               <Button variant="outline" onClick={() => setAnnounceOpen(true)}>
