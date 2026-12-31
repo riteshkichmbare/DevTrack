@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -159,7 +159,7 @@ function GitHubSection() {
           </div>
         </Reveal>
         <Reveal delay={120}>
-          <div ref={ref} className="overflow-hidden rounded-xl border bg-background shadow-2xl shadow-black/20">
+          <div ref={ref} className="overflow-hidden rounded-xl border bg-background shadow-2xl shadow-black/20 select-none">
             <div className="flex items-center justify-between border-b px-4 py-2.5 text-xs text-muted-foreground">
               <span>Activity</span>
               <span className="flex items-center gap-1.5">
@@ -277,34 +277,35 @@ const QUERIES = ['pricing', 'WEB-12', 'login'];
 /** Types a query, shows the matches, pauses, clears, and moves on to the next one. */
 function useTypingLoop(active: boolean) {
   const [text, setText] = useState(prefersReducedMotion() ? QUERIES[0]! : '');
-  const state = useRef({ q: 0, typing: true });
   useEffect(() => {
     if (!active || prefersReducedMotion()) return;
+    // One timer chain, all state kept here; React only receives the finished text.
+    let q = 0;
+    let shown = '';
+    let typing = true;
     let timer = 0;
     const tick = () => {
-      const target = QUERIES[state.current.q]!;
-      setText((current) => {
-        let next = current;
-        let delay = 90;
-        if (state.current.typing) {
-          next = target.slice(0, current.length + 1);
-          if (next === target) {
-            state.current.typing = false;
-            delay = 1800;
-          }
-        } else {
-          next = current.slice(0, -1);
-          delay = 35;
-          if (next === '') {
-            state.current.typing = true;
-            state.current.q = (state.current.q + 1) % QUERIES.length;
-            delay = 500;
-          }
+      const target = QUERIES[q]!;
+      let delay = 90;
+      if (typing) {
+        shown = target.slice(0, shown.length + 1);
+        if (shown === target) {
+          typing = false;
+          delay = 1800;
         }
-        timer = window.setTimeout(tick, delay);
-        return next;
-      });
+      } else {
+        shown = shown.slice(0, -1);
+        delay = 35;
+        if (shown === '') {
+          typing = true;
+          q = (q + 1) % QUERIES.length;
+          delay = 500;
+        }
+      }
+      setText(shown);
+      timer = window.setTimeout(tick, delay);
     };
+    setText('');
     timer = window.setTimeout(tick, 600);
     return () => window.clearTimeout(timer);
   }, [active]);
@@ -321,7 +322,7 @@ function SearchSection() {
     <section id="search" aria-labelledby="search-title" className="scroll-mt-20 border-y bg-sidebar">
       <div className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] items-center gap-14 px-6 py-28 lg:grid-cols-2">
         <Reveal delay={120} className="order-2 lg:order-1">
-          <div ref={ref} aria-hidden className="overflow-hidden rounded-xl border bg-popover shadow-2xl shadow-black/30">
+          <div ref={ref} aria-hidden className="pointer-events-none overflow-hidden rounded-xl border bg-popover shadow-2xl shadow-black/30 select-none">
             <div className="flex items-center gap-2.5 border-b px-4 py-3 text-sm">
               <Search className="size-4 text-muted-foreground" />
               <span className={cn(!query && 'text-muted-foreground')}>

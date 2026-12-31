@@ -125,7 +125,7 @@ export function HeroBoard() {
   };
 
   return (
-    <div ref={frameRef} aria-hidden className="lp-frame relative overflow-hidden rounded-xl border bg-background text-left shadow-[0_40px_120px_-40px_rgb(0_0_0/0.6)]">
+    <div ref={frameRef} aria-hidden className="lp-frame relative overflow-hidden rounded-xl border bg-background text-left select-none shadow-[0_40px_120px_-40px_rgb(0_0_0/0.6)]">
       <div className="flex h-[32rem]">
         <div className="hidden w-48 shrink-0 flex-col gap-3 border-r bg-sidebar p-3 md:flex">
           <div className="flex items-center gap-2 px-1.5 text-sm font-medium">
