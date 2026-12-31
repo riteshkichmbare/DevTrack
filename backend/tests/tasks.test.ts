@@ -586,6 +586,7 @@ describe('GET /tasks/insights', () => {
       { userId: dev.id, name: 'Dev', avatarUrl: null, open: 2 },
       { userId: pat.id, name: 'Pat', avatarUrl: null, open: 1 },
     ]);
+    expect(insights.workloadPeople).toBe(2);
     expect(insights.unassignedOpen).toBe(1);
   });
 
@@ -659,5 +660,30 @@ describe('cleanup', () => {
     // Reading still works.
     expect((await alice.agent.get(tasks)).status).toBe(200);
     expect((await alice.agent.get(task(t.id))).status).toBe(200);
+  });
+});
+
+describe('GET /tasks/insights with many people', () => {
+  it('lists the top 8 by open tasks but counts everyone in workloadPeople', async () => {
+    const { alice, org, orgUrl } = await team();
+    const people = [];
+    for (let i = 0; i < 10; i++) {
+      const person = await signUp(app, `Person${i}`);
+      await addMember(org.id, person.id, 'developer');
+      people.push(person);
+    }
+    const created = await alice.agent
+      .post(`${orgUrl}/projects`)
+      .send({ name: 'Crowd', key: 'CRD', memberIds: people.map((p) => p.id) });
+    const tasks = `${orgUrl}/projects/${created.body.data.project.id}/tasks`;
+    // Person i gets i + 1 open tasks.
+    for (const [i, person] of people.entries()) {
+      for (let n = 0; n <= i; n++) await newTask(alice.agent, tasks, { assigneeId: person.id });
+    }
+
+    const { insights } = (await alice.agent.get(`${orgUrl}/tasks/insights`)).body.data;
+    expect(insights.workload).toHaveLength(8);
+    expect(insights.workload[0]).toMatchObject({ name: 'Person9', open: 10 });
+    expect(insights.workloadPeople).toBe(10);
   });
 });

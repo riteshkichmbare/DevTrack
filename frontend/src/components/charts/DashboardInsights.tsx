@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { formatCount } from '@/lib/format';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { DashboardChartsSkeleton } from '@/components/PageSkeletons';
 import { useTaskInsights } from '@/hooks/useTasks';
@@ -45,11 +46,11 @@ export function DashboardInsights({ orgId }: { orgId: string }) {
   }
 
   const totalTasks = TASK_STATUSES.reduce((n, s) => n + data.byStatus[s], 0);
-  const rings = data.projectCompletion
-    .filter((p) => p.total > 0)
+  const withTasks = data.projectCompletion.filter((p) => p.total > 0);
+  const rings = withTasks
     .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name))
     .slice(0, MAX_RINGS)
-    .map((p) => ({ id: p.projectId, label: p.name, done: p.completed, total: p.total }));
+    .map((p) => ({ id: p.projectId, label: p.name, short: p.key, done: p.completed, total: p.total }));
   const openTotal = TASK_PRIORITIES.reduce((n, p) => n + data.openByPriority[p], 0);
   const people = [
     ...data.workload.map((w) => ({ id: w.userId, label: w.name, value: w.open })),
@@ -60,7 +61,14 @@ export function DashboardInsights({ orgId }: { orgId: string }) {
   return (
     <section aria-label="Charts" className="flex flex-col gap-4">
       <div className="stagger-in grid gap-4 lg:grid-cols-3">
-        <ChartCard title="Project progress" description="Share of each project's tasks that are done.">
+        <ChartCard
+          title="Project progress"
+          description={
+            withTasks.length > MAX_RINGS
+              ? `Share of tasks done in your ${MAX_RINGS} biggest projects (of ${formatCount(withTasks.length)}).`
+              : "Share of each project's tasks that are done."
+          }
+        >
           {rings.length > 0 ? <RadialRings items={rings} /> : <Empty>No tasks in your projects yet.</Empty>}
         </ChartCard>
 
@@ -75,7 +83,14 @@ export function DashboardInsights({ orgId }: { orgId: string }) {
           )}
         </ChartCard>
 
-        <ChartCard title="Workload" description="Open tasks per person.">
+        <ChartCard
+          title="Workload"
+          description={
+            data.workloadPeople > data.workload.length
+              ? `Open tasks per person: top ${data.workload.length} of ${formatCount(data.workloadPeople)} people.`
+              : 'Open tasks per person.'
+          }
+        >
           {people.length > 0 ? <BarList items={people} /> : <Empty>No open tasks. Nice work.</Empty>}
         </ChartCard>
       </div>
@@ -84,7 +99,7 @@ export function DashboardInsights({ orgId }: { orgId: string }) {
         <ChartCard
           className="lg:col-span-2"
           title="Completed tasks"
-          description={`${completedRecently} finished in the last ${data.completedByDay.length} days.`}
+          description={`${formatCount(completedRecently)} finished in the last ${data.completedByDay.length} days.`}
         >
           <AreaTrend points={data.completedByDay} unit={['task completed', 'tasks completed']} />
         </ChartCard>

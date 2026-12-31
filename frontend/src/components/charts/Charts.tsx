@@ -1,4 +1,5 @@
 import { useState, type MouseEvent } from 'react';
+import { formatCount } from '@/lib/format';
 import { useAppear, useCountUp } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 import { ChartTooltip, percent, Swatch, useElementWidth } from './ChartTooltip';
@@ -11,7 +12,8 @@ import { ChartTooltip, percent, Swatch, useElementWidth } from './ChartTooltip';
 
 // --- Radial bars: completion per project ---------------------------------------------------------
 
-export type RingItem = { id: string; label: string; done: number; total: number };
+/** short: shown on the ring when the label is too long to fit (a project key). */
+export type RingItem = { id: string; label: string; short?: string; done: number; total: number };
 
 const RING_SWEEP = 270; // 100% = three quarters of a circle, leaving the top-left free for labels
 const RING_STROKE = 13;
@@ -44,7 +46,8 @@ export function RadialRings({ items }: { items: RingItem[] }) {
           const pct = percent(item.done, item.total);
           const arc = (pct / 100) * RING_SWEEP;
           const dimmed = active !== null && active !== item.id;
-          const name = item.label.length > 11 ? `${item.label.slice(0, 10)}…` : item.label;
+          const name =
+            item.label.length <= 11 ? item.label : (item.short ?? `${item.label.slice(0, 10)}…`);
           return (
             <g key={item.id} className="transition-opacity" style={{ opacity: dimmed ? 0.35 : 1 }}>
               {/* track */}
@@ -178,7 +181,7 @@ export function DonutChart({ slices, centerLabel }: { slices: Slice[]; centerLab
         </svg>
         <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">
           <div>
-            <p className="text-3xl font-bold tabular-nums">{hovered ? hovered.value : totalShown}</p>
+            <p className="text-3xl font-bold tabular-nums">{formatCount(hovered ? hovered.value : totalShown)}</p>
             <p className="max-w-24 text-xs text-muted-foreground">{hovered ? hovered.label : centerLabel}</p>
           </div>
         </div>
@@ -193,7 +196,7 @@ export function DonutChart({ slices, centerLabel }: { slices: Slice[]; centerLab
           >
             <Swatch color={s.color} />
             <span className="min-w-0 flex-1 truncate text-muted-foreground">{s.label}</span>
-            <span className="font-semibold tabular-nums">{s.value}</span>
+            <span className="font-semibold tabular-nums">{formatCount(s.value)}</span>
           </li>
         ))}
       </ul>
@@ -346,7 +349,7 @@ export function BarList({ items }: { items: BarItem[] }) {
         <li key={item.id} className="flex flex-col gap-1">
           <div className="flex items-baseline justify-between gap-3 text-sm">
             <span className={cn('truncate', item.muted ? 'text-muted-foreground italic' : 'font-medium')}>{item.label}</span>
-            <span className="font-semibold tabular-nums">{item.value}</span>
+            <span className="font-semibold tabular-nums">{formatCount(item.value)}</span>
           </div>
           <div className="h-2 overflow-hidden rounded-full bg-chart-track">
             <div
@@ -384,7 +387,7 @@ export function SegmentedBar({ parts, ariaLabel }: { parts: Slice[]; ariaLabel: 
               style={{ width: `${(p.value / total) * 100}%`, background: p.color, opacity: active && active !== p.id ? 0.35 : 1 }}
               onMouseEnter={() => setActive(p.id)}
               onMouseLeave={() => setActive(null)}
-              title={`${p.label}: ${p.value}`}
+              title={`${p.label}: ${formatCount(p.value)}`}
             />
           ))}
       </div>
@@ -401,7 +404,7 @@ export function SegmentedBar({ parts, ariaLabel }: { parts: Slice[]; ariaLabel: 
               {p.label}
             </span>
             <span className="text-lg font-bold tabular-nums">
-              {p.value}
+              {formatCount(p.value)}
               <span className="ml-1 text-xs font-medium text-muted-foreground">{percent(p.value, total)}%</span>
             </span>
           </li>
@@ -445,7 +448,7 @@ export function Gauge({ value, total, caption }: { value: number; total: number;
       <div className="absolute inset-x-0 bottom-0 text-center">
         <p className="text-4xl font-bold tabular-nums">{pctShown}%</p>
         <p className="text-xs text-muted-foreground">
-          {value} of {total} {caption}
+          {formatCount(value)} of {formatCount(total)} {caption}
         </p>
       </div>
     </div>
@@ -462,7 +465,7 @@ export function ColumnChart({ items }: { items: Slice[] }) {
     <div className="flex h-56 items-end gap-2 sm:gap-3" role="list" aria-label="Tasks by status">
       {items.map((item) => (
         <div key={item.id} role="listitem" className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5">
-          <span className="text-sm font-semibold tabular-nums">{item.value}</span>
+          <span className="text-sm font-semibold tabular-nums">{formatCount(item.value)}</span>
           <div className="flex w-full max-w-12 flex-1 items-end">
             <div
               className="w-full rounded-t-[4px] transition-[height] duration-1000 ease-[cubic-bezier(0.22,1,0.36,1)]"

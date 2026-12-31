@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
+import { formatCount } from '@/lib/format';
 import { DashboardChartsSkeleton } from '@/components/PageSkeletons';
-import { AlarmClock, ChevronDown, CircleCheckBig, ListTodo, UserRoundCheck, type LucideIcon } from 'lucide-react';
+import { AlarmClock, ChevronDown, ChevronRight, CircleCheckBig, ListTodo, UserRoundCheck, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -8,6 +9,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -41,6 +43,9 @@ const CARDS: CardDef[] = [
   { metric: 'assignedToMe', label: 'Assigned to me', icon: UserRoundCheck, view: 'open', mine: true, emptyText: 'Nothing assigned to you', tone: 'bg-amber-50 text-amber-600 dark:bg-amber-400/10 dark:text-amber-300' },
   { metric: 'completedThisWeek', label: 'Completed this week', icon: CircleCheckBig, view: 'done-week', emptyText: 'Nothing completed yet this week', tone: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-400/10 dark:text-emerald-300' },
 ];
+
+/** Projects listed in a card's drop-down; the rest are one click away on the projects page. */
+const MENU_PROJECTS = 8;
 
 export function DashboardPage() {
   const { user } = useAuth();
@@ -98,7 +103,10 @@ export function DashboardPage() {
 function SummaryCard({ card, orgSlug, summary }: { card: CardDef; orgSlug: string; summary: TaskSummary | undefined }) {
   const Icon = card.icon;
   const value = summary?.[card.metric];
-  const projects = summary?.byProject.filter((p) => p[card.metric] > 0) ?? [];
+  // Most first, so a big organization sees what matters at the top of the list.
+  const projects = (summary?.byProject.filter((p) => p[card.metric] > 0) ?? []).sort(
+    (a, b) => b[card.metric] - a[card.metric] || a.name.localeCompare(b.name),
+  );
   const highlight = card.alert && Boolean(value);
 
   const body = (
@@ -124,7 +132,7 @@ function SummaryCard({ card, orgSlug, summary }: { card: CardDef; orgSlug: strin
                 ? card.emptyText
                 : projects.length === 1
                   ? `In ${projects[0]!.name}`
-                  : `Across ${projects.length} projects`}
+                  : `Across ${formatCount(projects.length)} projects`}
               {projects.length > 1 && <ChevronDown className="size-3" aria-hidden />}
             </p>
           </>
@@ -157,15 +165,26 @@ function SummaryCard({ card, orgSlug, summary }: { card: CardDef; orgSlug: strin
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-64">
           <DropdownMenuLabel>{card.label} by project</DropdownMenuLabel>
-          {projects.map((p) => (
+          {projects.slice(0, MENU_PROJECTS).map((p) => (
             <DropdownMenuItem key={p.projectId} asChild>
               <Link to={boardLink(orgSlug, p.key, card.view, card.mine)}>
                 <span className="font-mono text-xs text-muted-foreground">{p.key}</span>
                 <span className="truncate">{p.name}</span>
-                <span className="ml-auto tabular-nums text-muted-foreground">{p[card.metric]}</span>
+                <span className="ml-auto tabular-nums text-muted-foreground">{formatCount(p[card.metric])}</span>
               </Link>
             </DropdownMenuItem>
           ))}
+          {projects.length > MENU_PROJECTS && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem asChild>
+                <Link to={orgPath(orgSlug, 'projects')} className="text-muted-foreground">
+                  {formatCount(projects.length - MENU_PROJECTS)} more. See all projects
+                  <ChevronRight className="ml-auto size-4" aria-hidden />
+                </Link>
+              </DropdownMenuItem>
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
     );

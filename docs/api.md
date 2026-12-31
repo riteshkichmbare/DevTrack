@@ -753,7 +753,7 @@ active project. Days are UTC.
 ```
 
 - `openByPriority` and `workload` count open tasks only (not completed).
-- `workload` is the 8 people with the most open tasks; people who left show as "Former member".
+- `workload` is the 8 people with the most open tasks; people who left show as "Former member". `workloadPeople` is how many people have open tasks in all.
 ### Extras
 
 | Endpoint | Who | Result |
