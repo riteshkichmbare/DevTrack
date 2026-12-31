@@ -10,7 +10,7 @@ export function AuthCard({ title, description, children, footer }: Props) {
   return (
     <Card className="w-full shadow-2xl">
       <CardHeader className="items-center text-center">
-        <Logo size={64} motion="calm" intro className="mx-auto mb-2" />
+        <Logo size={44} intro className="mx-auto mb-2" />
         <DialogPrimitive.Title asChild>
           <CardTitle className="text-2xl">{title}</CardTitle>
         </DialogPrimitive.Title>
