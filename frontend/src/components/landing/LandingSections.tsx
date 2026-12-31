@@ -13,11 +13,9 @@ import {
   Keyboard,
   Megaphone,
   MessageSquare,
-  Moon,
   Search,
   ShieldCheck,
   SquareKanban,
-  Sun,
   Undo2,
   UsersRound,
   type LucideIcon,
@@ -25,7 +23,6 @@ import {
 import { Button } from '@/components/ui/button';
 import { LogoWithName } from '@/components/Logo';
 import { AreaTrend, BarList, RadialRings } from '@/components/charts/Charts';
-import { useTheme } from '@/hooks/useTheme';
 import { prefersReducedMotion, useCountUp } from '@/lib/motion';
 import { api } from '@/services/api';
 import { cn } from '@/lib/utils';
@@ -503,33 +500,6 @@ function StatusPill() {
   );
 }
 
-function ThemeSwitch() {
-  const { resolvedMode, setTheme } = useTheme();
-  const options = [
-    { mode: 'light' as const, label: 'Light', icon: Sun },
-    { mode: 'dark' as const, label: 'Dark', icon: Moon },
-  ];
-  return (
-    <div role="group" aria-label="Theme" className="inline-flex rounded-md border p-0.5">
-      {options.map(({ mode, label, icon: Icon }) => (
-        <button
-          key={mode}
-          type="button"
-          aria-pressed={resolvedMode === mode}
-          onClick={() => setTheme({ mode })}
-          className={cn(
-            'inline-flex items-center gap-1.5 rounded-[4px] px-2.5 py-1 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-            resolvedMode === mode ? 'bg-accent text-foreground' : 'text-muted-foreground hover:text-foreground',
-          )}
-        >
-          <Icon className="size-3.5" aria-hidden />
-          {label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 function Footer() {
   return (
     <footer className="border-t">
@@ -557,9 +527,8 @@ function Footer() {
             </nav>
           ))}
         </div>
-        <div className="mt-14 flex flex-col-reverse items-center justify-between gap-4 border-t pt-6 text-sm text-muted-foreground sm:flex-row">
+        <div className="mt-14 border-t pt-6 text-sm text-muted-foreground">
           <p>© {new Date().getFullYear()} DevTrack</p>
-          <ThemeSwitch />
         </div>
       </div>
     </footer>

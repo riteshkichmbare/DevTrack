@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowUpRight, ChartPie, ChevronDown, GitPullRequestArrow, Menu, Search, SquareKanban, type LucideIcon } from 'lucide-react';
+import { ChartPie, ChevronDown, GitPullRequestArrow, Menu, Moon, Search, SquareKanban, Sun, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { LogoWithName } from '@/components/Logo';
 import { useAuth } from '@/hooks/useAuth';
+import { useTheme } from '@/hooks/useTheme';
 import { cn } from '@/lib/utils';
 import { scrollToSection } from './inView';
 
@@ -57,7 +58,7 @@ export function SiteNav() {
           <LogoWithName size={24} />
         </Link>
 
-        <nav aria-label="Main" className="hidden items-center gap-1 text-sm md:flex">
+        <nav aria-label="Main" className="ml-auto hidden items-center gap-1 text-sm md:flex">
           <ProductMenu onPick={goTo} />
           {LINKS.map((l) => (
             <a key={l.id} href={`/#${l.id}`} onClick={goTo(l.id)} className="rounded-md px-2.5 py-1.5 text-muted-foreground transition-colors hover:text-foreground">
@@ -72,17 +73,9 @@ export function SiteNav() {
           >
             Docs
           </a>
-          <a
-            href={REPO}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-muted-foreground transition-colors hover:text-foreground"
-          >
-            GitHub <ArrowUpRight className="size-3" aria-hidden />
-          </a>
         </nav>
 
-        <div className="ml-auto flex items-center gap-1.5">
+        <div className="ml-auto flex items-center gap-1.5 md:ml-0">
           {isLoggedIn ? (
             <Button asChild size="sm">
               <Link to="/app">Open DevTrack</Link>
@@ -97,6 +90,7 @@ export function SiteNav() {
               </Button>
             </>
           )}
+          <ThemeToggle />
           <Button variant="ghost" size="icon-sm" className="md:hidden" aria-label="Open menu" onClick={() => setMobileOpen(true)}>
             <Menu />
           </Button>
@@ -120,9 +114,6 @@ export function SiteNav() {
           ))}
           <a href={`${REPO}/blob/main/docs/api.md`} target="_blank" rel="noreferrer" className="rounded-md px-2 py-2 text-sm hover:bg-accent">
             Docs
-          </a>
-          <a href={REPO} target="_blank" rel="noreferrer" className="rounded-md px-2 py-2 text-sm hover:bg-accent">
-            GitHub
           </a>
           {!isLoggedIn && (
             <Link to="/login" onClick={() => setMobileOpen(false)} className="rounded-md px-2 py-2 text-sm hover:bg-accent">
@@ -205,5 +196,17 @@ function ProductMenu({ onPick }: { onPick: (id: string) => (e: MouseEvent) => vo
         </div>
       </div>
     </div>
+  );
+}
+
+/** Switches between light and dark; the icon shows the mode you would switch to. */
+function ThemeToggle() {
+  const { resolvedMode, setTheme } = useTheme();
+  const dark = resolvedMode === 'dark';
+  const label = dark ? 'Switch to light mode' : 'Switch to dark mode';
+  return (
+    <Button variant="ghost" size="icon-sm" aria-label={label} title={label} onClick={() => setTheme({ mode: dark ? 'light' : 'dark' })}>
+      {dark ? <Sun /> : <Moon />}
+    </Button>
   );
 }
