@@ -28,6 +28,7 @@ export interface TaskSnapshot {
   assigneeId: string | null;
   assigneeName: string | null;
   priority: TaskPriority;
+  points: number | null;
   dueDate: string | null; // YYYY-MM-DD
   title: string;
   labels: string[];
@@ -43,6 +44,9 @@ export function taskChanges(before: TaskSnapshot, after: TaskSnapshot): { type: 
   if (before.status !== after.status) changes.push({ type: 'status', from: STATUS_LABELS[before.status], to: STATUS_LABELS[after.status] });
   if (before.assigneeId !== after.assigneeId) changes.push({ type: 'assignee', from: before.assigneeName, to: after.assigneeName });
   if (before.priority !== after.priority) changes.push({ type: 'priority', from: PRIORITY_LABELS[before.priority], to: PRIORITY_LABELS[after.priority] });
+  if (before.points !== after.points) {
+    changes.push({ type: 'points', from: before.points === null ? null : String(before.points), to: after.points === null ? null : String(after.points) });
+  }
   if (before.dueDate !== after.dueDate) changes.push({ type: 'due_date', from: before.dueDate, to: after.dueDate });
   if (before.title !== after.title) changes.push({ type: 'title', from: clip(before.title), to: clip(after.title) });
   if (before.labels.join('\u0000') !== after.labels.join('\u0000')) {

@@ -7,7 +7,7 @@ import { CommentModel } from '../models/comment.model.js';
 import { UserModel } from '../models/user.model.js';
 import { recordActivity, taskActivity, taskChanges, type TaskSnapshot } from '../utils/activity.js';
 import { ProjectModel, type ProjectDocument } from '../models/project.model.js';
-import { TASK_STATUSES, TaskModel, type TaskDocument, type TaskStatus } from '../models/task.model.js';
+import { TASK_STATUSES, TaskModel, type TaskDocument, type TaskPoints, type TaskStatus } from '../models/task.model.js';
 import { ApiError } from '../utils/ApiError.js';
 import { logger } from '../utils/logger.js';
 import { sendSuccess } from '../utils/apiResponse.js';
@@ -62,6 +62,7 @@ export function taskToPublic(task: TaskDocument, project: ProjectDocument) {
     description: task.description ?? '',
     status: task.status,
     priority: task.priority,
+    points: (task.points ?? null) as TaskPoints | null,
     position: task.position,
     assignee: toPersonOrNull(task.assignee),
     dueDate: toDay(task.dueDate),
@@ -100,6 +101,7 @@ function snapshot(task: TaskDocument, assigneeName: string | null): TaskSnapshot
     assigneeId: refId(task.assignee),
     assigneeName,
     priority: task.priority,
+    points: task.points ?? null,
     dueDate: toDay(task.dueDate),
     title: task.title,
     labels: [...task.labels],
@@ -330,6 +332,7 @@ export async function createTask(req: Request, res: Response) {
     description: input.description ?? '',
     status,
     priority: input.priority ?? 'medium',
+    points: input.points ?? null,
     assignee: input.assigneeId ?? null,
     labels: input.labels ?? [],
     dueDate: input.dueDate ?? null,
@@ -376,6 +379,7 @@ export async function updateTask(req: Request, res: Response) {
   if (input.title !== undefined) task.title = input.title;
   if (input.description !== undefined) task.description = input.description;
   if (input.priority !== undefined) task.priority = input.priority;
+  if (input.points !== undefined) task.points = input.points;
   if (input.dueDate !== undefined) task.dueDate = input.dueDate;
   if (input.labels !== undefined) task.labels = input.labels;
 

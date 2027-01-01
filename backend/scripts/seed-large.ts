@@ -16,7 +16,7 @@ import mongoose from 'mongoose';
 import { MembershipModel } from '../src/models/membership.model.js';
 import { OrganizationModel } from '../src/models/organization.model.js';
 import { ProjectModel } from '../src/models/project.model.js';
-import { TASK_PRIORITIES, TASK_STATUSES, TaskModel } from '../src/models/task.model.js';
+import { TASK_POINTS, TASK_PRIORITIES, TASK_STATUSES, TaskModel } from '../src/models/task.model.js';
 import { UserModel } from '../src/models/user.model.js';
 
 const uri = process.env.SEED_MONGODB_URI ?? 'mongodb://127.0.0.1:27017/devtrack_seed'; // same default as npm run seed
@@ -88,7 +88,8 @@ async function main() {
     const number = (counters.get(String(project._id)) ?? 0) + 1;
     counters.set(String(project._id), number);
     const status = pick(TASK_STATUSES, (i * 7) % 11 === 0 ? 4 : i % TASK_STATUSES.length);
-    const completedAt = status === 'completed' ? new Date(now - ((i * 37) % 20) * DAY) : null;
+    // Spread over 8 weeks so the Velocity card has history.
+    const completedAt = status === 'completed' ? new Date(now - ((i * 37) % 56) * DAY) : null;
     batch.push({
       organization: org._id,
       project: project._id,
@@ -96,6 +97,7 @@ async function main() {
       title: `${pick(VERBS, i)} ${pick(THINGS, i * 3)} (#${number})`,
       status,
       priority: pick(TASK_PRIORITIES, i * 5),
+      points: i % 6 === 0 ? null : pick(TASK_POINTS, i * 7),
       assignee: i % 9 === 0 ? null : (i % 4 === 0 ? owner._id : people[(i * 31) % people.length]!._id),
       labels: i % 3 === 0 ? ['backend'] : i % 3 === 1 ? ['frontend', 'bug'] : [],
       dueDate: i % 4 === 0 ? new Date(now + (((i * 17) % 40) - 15) * DAY) : null,

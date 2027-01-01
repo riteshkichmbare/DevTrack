@@ -12,6 +12,7 @@ export const ACTIVITY_TYPES = [
   'github_linked',
   'pr_merged',
   'checklist_done',
+  'points',
 ] as const;
 export type ActivityType = (typeof ACTIVITY_TYPES)[number];
 
