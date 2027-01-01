@@ -21,9 +21,10 @@ type LogoProps = {
 };
 
 /**
- * The DevTrack logo: a play mark inside an orbit, with two sparkles, on a white badge.
- * The colours are fixed brand colours (blue to violet, with gold-pink sparkles), so the logo
- * looks the same whatever accent is chosen in Settings. Animations live in index.css (.dt-logo).
+ * The DevTrack logo: a play mark inside an orbit, with two sparkles.
+ * It is drawn in the text colour (currentColor), so it switches with the theme exactly like the
+ * "DevTrack" name next to it: near-black in light mode, near-white in dark mode.
+ * Animations live in index.css (.dt-logo).
  */
 export function Logo({ size = 32, glow = false, motion = 'still', intro = false, className }: LogoProps) {
   return (
@@ -34,13 +35,8 @@ export function Logo({ size = 32, glow = false, motion = 'still', intro = false,
       style={{ width: size, height: size }}
     >
       {glow && <span className="dt-logo-halo" aria-hidden="true" />}
-      <span
-        className={cn(
-          'dt-logo-badge size-full overflow-hidden rounded-full bg-white ring-1 ring-border',
-          glow ? 'shadow-[0_14px_40px_-12px_rgb(79_70_229/0.45)]' : 'shadow-sm',
-        )}
-      >
-        <LogoArt inset className="size-full" />
+      <span className="dt-logo-badge size-full text-foreground">
+        <LogoArt className="size-full" />
       </span>
     </span>
   );
@@ -49,9 +45,9 @@ export function Logo({ size = 32, glow = false, motion = 'still', intro = false,
 /** Logo + "DevTrack" name, for headers and the sidebar. */
 export function LogoWithName({ size = 32, className }: { size?: number; className?: string }) {
   return (
-    <span className={cn('inline-flex items-center gap-2.5', className)}>
+    <span className={cn('inline-flex items-center gap-2', className)}>
       <Logo size={size} />
-      <span className="text-lg font-bold tracking-tight">DevTrack</span>
+      <span className="text-[1.05rem] font-semibold tracking-[-0.02em]">DevTrack</span>
     </span>
   );
 }
@@ -71,7 +67,7 @@ function sparkle(cx: number, cy: number, r: number) {
   return `M${cx} ${cy - r}Q${q} ${cx + r} ${cy}Q${q} ${cx} ${cy + r}Q${q} ${cx - r} ${cy}Q${q} ${cx} ${cy - r}Z`;
 }
 
-/** The bare logo drawing (no badge). `inset` shrinks it a little to sit inside a circle. */
+/** The bare logo drawing, centred. `inset` shrinks it a little to sit inside a circle. */
 export function LogoArt({ inset = false, className }: { inset?: boolean; className?: string }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, '');
   const ref = (name: string) => `url(#${name}${id})`;
@@ -108,19 +104,19 @@ export function LogoArt({ inset = false, className }: { inset?: boolean; classNa
     <svg viewBox="0 0 100 100" className={cn('dt-logo-svg', className)} aria-hidden="true" focusable="false">
       <defs>
         <linearGradient id={`tri${id}`} gradientUnits="userSpaceOnUse" x1="25" y1="24" x2="68" y2="66">
-          <stop offset="0" stopColor="#2563eb" />
-          <stop offset="0.55" stopColor="#5b5bf0" />
-          <stop offset="1" stopColor="#9b4de8" />
+          <stop offset="0" stopColor="currentColor" />
+          <stop offset="0.55" stopColor="currentColor" />
+          <stop offset="1" stopColor="currentColor" />
         </linearGradient>
         <linearGradient id={`ring${id}`} gradientUnits="userSpaceOnUse" x1="10" y1="62" x2="90" y2="34">
-          <stop offset="0" stopColor="#3b82f6" />
-          <stop offset="0.45" stopColor="#6d6af5" />
-          <stop offset="0.75" stopColor="#a35cf2" />
-          <stop offset="1" stopColor="#ec4899" />
+          <stop offset="0" stopColor="currentColor" />
+          <stop offset="0.45" stopColor="currentColor" />
+          <stop offset="0.75" stopColor="currentColor" />
+          <stop offset="1" stopColor="currentColor" />
         </linearGradient>
         <linearGradient id={`spark${id}`} gradientUnits="userSpaceOnUse" x1="72" y1="10" x2="94" y2="34">
-          <stop offset="0" stopColor="#fbbf24" />
-          <stop offset="1" stopColor="#ec4899" />
+          <stop offset="0" stopColor="currentColor" />
+          <stop offset="1" stopColor="currentColor" />
         </linearGradient>
         {/* The half of the orbit that passes in front of the play mark. */}
         <clipPath id={`front${id}`}>
@@ -142,7 +138,7 @@ export function LogoArt({ inset = false, className }: { inset?: boolean; classNa
           <g transform={ORBIT}>{orbitShape('#fff', '#000')}</g>
         </mask>
       </defs>
-      <g transform={inset ? 'translate(50 50) scale(0.98) translate(-52.5 -45.5)' : undefined}>
+      <g transform={`translate(50 50) scale(${inset ? 0.98 : 1.14}) translate(-52.5 -45.5)`}>
         <g className="dt-logo-orbit">
           <g mask={ref('back')}>{orbitPaint}</g>
         </g>

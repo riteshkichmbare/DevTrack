@@ -1,7 +1,7 @@
 import { Link, Outlet, useOutletContext, useParams } from 'react-router-dom';
 import { FolderX } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { FullPageLoader } from '@/components/FullPageLoader';
+import { RouteSkeleton } from '@/components/PageSkeletons';
 import { FormError } from '@/components/FormError';
 import { useCurrentOrg } from '@/hooks/useCurrentOrg';
 import { useProject } from '@/hooks/useProjects';
@@ -22,7 +22,7 @@ export function ProjectKeyRoute() {
   const lookup = useProject(orgId ?? '', isId ? undefined : projectKey.toUpperCase());
 
   if (isId) return <Outlet context={{ projectId: projectKey } satisfies ProjectContext} />;
-  if (lookup.isLoading) return <FullPageLoader />;
+  if (lookup.isLoading) return <RouteSkeleton />;
 
   if (lookup.error instanceof ApiRequestError && lookup.error.status === 404) {
     return (

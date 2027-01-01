@@ -233,7 +233,7 @@ function DueDateField({ dueDate, overdue, readOnly, onSave }: { dueDate: string 
   };
   const plausible = (v: string) => {
     const year = Number(v.slice(0, 4));
-    return year >= 1970 && year <= 2100;
+    return year >= 2000 && year <= 2100; // same range the server accepts
   };
 
   return (
@@ -241,6 +241,8 @@ function DueDateField({ dueDate, overdue, readOnly, onSave }: { dueDate: string 
       <Input
         id="task-due"
         type="date"
+        min="2000-01-01"
+        max="2100-12-31"
         className={cn('h-8', overdue && 'text-red-600 dark:text-red-400')}
         value={value}
         disabled={readOnly}

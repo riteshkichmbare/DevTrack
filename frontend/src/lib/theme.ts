@@ -21,7 +21,7 @@ export const ACCENTS = [
 export type AccentId = (typeof ACCENTS)[number]['id'];
 
 export type ThemePrefs = { mode: ThemeMode; accent: AccentId };
-export const DEFAULT_THEME: ThemePrefs = { mode: 'light', accent: 'cobalt' };
+export const DEFAULT_THEME: ThemePrefs = { mode: 'dark', accent: 'cobalt' };
 
 const isMode = (v: unknown): v is ThemeMode => THEME_MODES.includes(v as ThemeMode);
 const isAccent = (v: unknown): v is AccentId => ACCENTS.some((a) => a.id === v);
@@ -65,8 +65,7 @@ export function applyTheme(prefs: ThemePrefs, { animate = false } = {}) {
   root.classList.toggle('dark', dark);
   root.dataset.accent = prefs.accent;
 
-  const accent = ACCENTS.find((a) => a.id === prefs.accent) ?? ACCENTS[0];
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0b1120' : accent.light);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0b0c0e' : '#fbfbfc');
 }
 
 // --- A tiny store, so every component using useTheme() updates together ---------------------

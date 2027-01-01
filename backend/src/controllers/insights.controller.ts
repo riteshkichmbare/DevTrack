@@ -95,6 +95,7 @@ export async function getTaskInsights(req: Request, res: Response) {
     .slice(0, WORKLOAD_LIMIT);
 
   sendSuccess(res, {
-    insights: { byStatus, openByPriority, projectCompletion, completedByDay, workload, unassignedOpen },
+    // workloadPeople: how many people have open tasks (workload lists only the top few).
+    insights: { byStatus, openByPriority, projectCompletion, completedByDay, workload, workloadPeople: assigned.length, unassignedOpen },
   });
 }

@@ -21,8 +21,10 @@ import { solidTone } from '@/lib/colors';
 
 const linkClass = ({ isActive }: { isActive: boolean }) =>
   cn(
-    'flex items-center gap-3 rounded-xl px-3 py-2.5 font-medium transition-colors',
-    isActive ? 'bg-primary-soft text-accent-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+    'flex h-[1.9rem] items-center gap-2.5 rounded-md px-2 font-medium transition-colors',
+    isActive
+      ? 'bg-sidebar-accent text-foreground'
+      : 'text-muted-foreground hover:bg-sidebar-accent/70 hover:text-foreground',
   );
 
 const MAX_SIDEBAR_PROJECTS = 6;
@@ -34,18 +36,18 @@ function SidebarProjects({ orgId, orgSlug }: { orgId: string; orgSlug: string })
   const shown = data.slice(0, MAX_SIDEBAR_PROJECTS);
 
   return (
-    <nav className="flex flex-col gap-1 text-sm" aria-labelledby="sidebar-projects">
-      <h2 id="sidebar-projects" className="px-3 pb-1 text-xs font-semibold text-muted-foreground">
+    <nav className="flex flex-col gap-px text-sm" aria-labelledby="sidebar-projects">
+      <h2 id="sidebar-projects" className="px-2 pb-1 text-xs font-medium text-muted-foreground">
         Boards
       </h2>
       {shown.map((p) => (
         <NavLink key={p.id} to={boardPath(orgSlug, p.key)} className={linkClass}>
-          <span className={cn('size-2.5 shrink-0 rounded-full', solidTone(p.key))} aria-hidden />
+          <span className={cn('size-2 shrink-0 rounded-[3px]', solidTone(p.key))} aria-hidden />
           <span className="truncate">{p.name}</span>
         </NavLink>
       ))}
       {data.length > shown.length && (
-        <Link to={orgPath(orgSlug, 'projects')} className="px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground">
+        <Link to={orgPath(orgSlug, 'projects')} className="px-2 py-1.5 text-xs text-muted-foreground hover:text-foreground">
           All {data.length} projects
         </Link>
       )}
@@ -62,17 +64,17 @@ function ProfileLink() {
       to="/app/settings/profile"
       className={({ isActive }) =>
         cn(
-          'mt-auto flex items-center gap-3 rounded-2xl border p-2.5 transition-colors',
-          isActive ? 'border-primary/30 bg-primary-soft' : 'border-sidebar-border hover:bg-muted',
+          'mt-auto flex items-center gap-2.5 rounded-md px-2 py-1.5 transition-colors',
+          isActive ? 'bg-sidebar-accent' : 'hover:bg-sidebar-accent/70',
         )
       }
     >
-      <Avatar>
+      <Avatar className="size-6">
         {user.avatarUrl && <AvatarImage src={user.avatarUrl} alt="" />}
-        <AvatarFallback className="bg-primary-soft font-semibold text-accent-foreground">{initials(user.name)}</AvatarFallback>
+        <AvatarFallback className="bg-muted text-[0.65rem] font-medium">{initials(user.name)}</AvatarFallback>
       </Avatar>
-      <span className="flex min-w-0 flex-col">
-        <span className="truncate text-sm font-semibold">{user.name}</span>
+      <span className="flex min-w-0 flex-col leading-tight">
+        <span className="truncate text-sm font-medium">{user.name}</span>
         <span className="truncate text-xs text-muted-foreground">My profile</span>
       </span>
     </NavLink>
@@ -97,11 +99,12 @@ function SidebarContent({ org }: { org: { id: string; slug: string } | undefined
 
   return (
     <>
-      <Link to="/app" className="flex px-2 pt-1 pb-2" aria-label="DevTrack home">
-        <LogoWithName size={32} />
+      <Link to="/app" className="flex px-2 pt-1" aria-label="DevTrack home">
+        <LogoWithName size={22} />
       </Link>
-      <OrgSwitcher currentOrgId={orgId} />
-      <nav className="flex flex-col gap-1 text-sm" aria-label="Main">
+      {/* Outside an organization (My profile), show the one you were last in. */}
+      <OrgSwitcher currentOrgId={orgId ?? lastOrg?.id} />
+      <nav className="flex flex-col gap-px text-sm" aria-label="Main">
         {navItems.map(({ to, label, icon: Icon, end }) => (
           <NavLink key={to} to={to} end={end} className={linkClass}>
             <Icon className="size-4" />
@@ -134,12 +137,12 @@ export function AppLayout() {
 
   return (
     <div className="flex min-h-screen bg-background">
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col gap-5 overflow-y-auto border-r border-sidebar-border bg-sidebar p-4 md:flex">
+      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col gap-4 overflow-y-auto border-r border-sidebar-border bg-sidebar px-3 py-3 md:flex">
         <SidebarContent org={currentOrg} />
       </aside>
 
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-        <SheetContent side="left" className="w-72 gap-5 bg-sidebar p-4" aria-describedby={undefined}>
+        <SheetContent side="left" className="w-64 gap-4 bg-sidebar px-3 py-3" aria-describedby={undefined}>
           <SheetTitle className="sr-only">Menu</SheetTitle>
           <SidebarContent org={currentOrg} />
         </SheetContent>
@@ -148,17 +151,17 @@ export function AppLayout() {
       <RouteProgress />
       <CommandPalette org={currentOrg} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-10 flex h-14 items-center justify-between border-b border-border/60 bg-background/85 px-4 backdrop-blur md:justify-end md:px-8">
+        <header className="sticky top-0 z-10 flex h-12 items-center justify-between border-b bg-background px-4 md:justify-end md:px-6">
           <Button variant="ghost" size="icon" className="md:hidden" aria-label="Open menu" onClick={() => setMenuOpen(true)}>
             <Menu />
           </Button>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             <CommandPaletteButton />
             <NotificationBell />
             <UserMenu />
           </div>
         </header>
-        <main className="flex-1 p-4 md:p-8">
+        <main className="flex-1 px-4 py-5 md:px-8 md:py-7">
           <AnimatedOutlet />
         </main>
       </div>

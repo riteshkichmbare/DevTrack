@@ -12,7 +12,7 @@ import { FieldError } from '@/components/FieldError';
 import { FormError } from '@/components/FormError';
 import { AuthCard } from '@/layouts/AuthCard';
 import { AUTH_QUERY_KEY } from '@/hooks/useAuth';
-import { resetPasswordSchema, type ResetPasswordFormValues } from '@/lib/validation';
+import { PASSWORD_RULES, resetPasswordSchema, type ResetPasswordFormValues } from '@/lib/validation';
 import { getErrorMessage } from '@/lib/errors';
 import { applyServerFieldErrors } from '@/lib/serverErrors';
 import { ApiRequestError } from '@/services/api';
@@ -97,7 +97,7 @@ export function ResetPasswordPage() {
           {errors.password ? (
             <FieldError id="password-error" message={errors.password.message} />
           ) : (
-            <p id="password-hint" className="text-xs text-muted-foreground">At least 8 characters.</p>
+            <p id="password-hint" className="text-xs text-muted-foreground">{PASSWORD_RULES}</p>
           )}
         </div>
 

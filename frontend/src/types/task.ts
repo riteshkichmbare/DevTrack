@@ -77,6 +77,8 @@ export type TaskInsights = {
   completedByDay: { date: string; count: number }[];
   /** Open tasks per person, most first (top 8). */
   workload: { userId: string; name: string; avatarUrl: string | null; open: number }[];
+  /** How many people have open tasks; workload lists only the top 8. */
+  workloadPeople: number;
   unassignedOpen: number;
 };
 

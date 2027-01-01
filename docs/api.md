@@ -42,6 +42,8 @@ Never includes the password or its hash.
 
 Session: a JWT in an **httpOnly** cookie named `devtrack_token` (`sameSite: lax` in development; `sameSite: none` + `secure` in production; 7-day expiry).
 
+Password rules (register, reset and change password): 8–72 characters (72 is bcrypt's limit), at least one letter and one number, and not the account's own email (any letter case). Logging in checks none of these, so older passwords keep working.
+
 Email rules (register, login, forgot password): required, trimmed, stored lowercase, at most 254 characters, and a valid address with a domain ending (`name@example.com`; `name@example`, `a..b@x.com` and spaces are rejected).
 
 ### POST `/auth/register`
@@ -49,14 +51,14 @@ Email rules (register, login, forgot password): required, trimmed, stored lowerc
 Body:
 
 ```json
-{ "name": "Ritesh Kumar", "email": "ritesh@example.com", "password": "at-least-8-chars" }
+{ "name": "Ritesh Kumar", "email": "ritesh@example.com", "password": "Secret123" }
 ```
 
 | Field | Rules |
 |---|---|
 | name | required, trimmed, 2–50 characters |
 | email | required, valid email, trimmed, stored lowercase, unique |
-| password | required, 8–72 characters (72 is bcrypt's limit) |
+| password | required, see the password rules above |
 
 | Status | Result |
 |---|---|
@@ -89,7 +91,7 @@ Body:
 
 | Status | Result |
 |---|---|
-| 200 | `{ "user": User }` |
+| 200 | `{ "user": User }`, plus `hasPassword` (`false` when the account only signs in with Google) |
 | 401 | `UNAUTHORIZED`: no cookie, or the token is invalid or expired |
 
 The frontend treats 401 from `/auth/me` as "logged out", not as an error.
@@ -125,6 +127,20 @@ Permanently deletes the logged-in user's account. Body:
   lead, tasks unassigned. Their comments stay and show the author as "Former member".
 - Success: 200 `data: null`, and the auth cookie is cleared. Rate limited like login.
 
+### POST `/auth/change-password`
+
+A logged-in user changes their password. Body:
+
+```json
+{ "currentPassword": "Secret123", "newPassword": "NewSecret456" }
+```
+
+- `currentPassword` is checked first: wrong gives 400 `VALIDATION_ERROR` with `details: [{ path: ["currentPassword"], message: "Incorrect password" }]`.
+- `newPassword` follows the password rules and must differ from `currentPassword` (errors on `path: ["newPassword"]`).
+- Accounts with no password (Google only): 400 `NO_PASSWORD`. They set one with forgot password instead.
+- Success: 200 `{ "message": ... }`. Every other session is logged out; this one gets a fresh cookie and stays logged in. A "your password was changed" email is sent, and any unused reset link stops working.
+- Rate limited like login (429 `TOO_MANY_REQUESTS`).
+
 ### POST `/auth/forgot-password`
 
 Body: `{ "email": "ritesh@example.com" }`
@@ -140,7 +156,7 @@ Without `SMTP_HOST` set on the server, the email is printed in the server consol
 
 ### POST `/auth/reset-password`
 
-Body: `{ "token": "<from the link>", "password": "new-password" }` (password: 8–72 characters)
+Body: `{ "token": "<from the link>", "password": "NewSecret456" }` (password: see the password rules above)
 
 | Status | Result |
 |---|---|
@@ -576,7 +592,7 @@ Both get the organization access rules (outsiders and other organizations get `4
   - Changing `status` **without** `position` puts the task at the bottom of the new column.
 - `key`: `<project key>-<number>`, e.g. `WEB-12`. Numbers count up per project, start at 1 and are **never reused**
   (given out atomically, so tasks created at the same moment never share a number).
-- `dueDate`: a calendar day `"YYYY-MM-DD"`, or `null`. **Overdue** = `dueDate` before today and status not `completed`.
+- `dueDate`: a real calendar day `"YYYY-MM-DD"` in the years 2000–2100, or `null`. **Overdue** = `dueDate` before today and status not `completed`.
 - `labels`: up to 10 free-text strings, each 1–30 characters, trimmed; duplicates (ignoring case) are dropped.
 - `completedAt` is set when the status becomes `completed` and cleared when it leaves it.
   `statusChangedAt` (*extra*) records every status change (for Month 3 rules).
@@ -753,7 +769,7 @@ active project. Days are UTC.
 ```
 
 - `openByPriority` and `workload` count open tasks only (not completed).
-- `workload` is the 8 people with the most open tasks; people who left show as "Former member".
+- `workload` is the 8 people with the most open tasks; people who left show as "Former member". `workloadPeople` is how many people have open tasks in all.
 ### Extras
 
 | Endpoint | Who | Result |

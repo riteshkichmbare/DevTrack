@@ -1,30 +1,34 @@
 import type { ReactNode } from 'react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
+import { formatCount } from '@/lib/format';
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { DashboardChartsSkeleton } from '@/components/PageSkeletons';
 import { useTaskInsights } from '@/hooks/useTasks';
 import { PRIORITY_COLOR, PRIORITY_LABELS, STATUS_COLOR, STATUS_LABELS } from '@/lib/tasks';
 import { cn } from '@/lib/utils';
 import { TASK_PRIORITIES, TASK_STATUSES } from '@/types/task';
-import { AreaTrend, BarList, DonutChart, RadialRings, SegmentedBar } from './Charts';
-
-const MAX_RINGS = 5;
+import { AreaTrend, BarList, DonutChart, SegmentedBar } from './Charts';
+import { ProjectProgressCard } from './ProjectProgressCard';
 
 export function ChartCard({
   title,
   description,
   children,
   className,
+  action,
 }: {
   title: string;
   description: string;
   children: ReactNode;
   className?: string;
+  /** A control in the header's top-right corner, such as a picker. */
+  action?: ReactNode;
 }) {
   return (
     <Card className={cn('gap-4', className)}>
       <CardHeader>
         <CardTitle className="text-base">{title}</CardTitle>
         <CardDescription>{description}</CardDescription>
+        {action && <CardAction>{action}</CardAction>}
       </CardHeader>
       <CardContent className="flex flex-1 flex-col justify-center">{children}</CardContent>
     </Card>
@@ -41,21 +45,10 @@ export function DashboardInsights({ orgId }: { orgId: string }) {
 
   if (error) return null; // the summary cards above already show a load error
   if (isLoading || !data) {
-    return (
-      <div className="grid gap-4 lg:grid-cols-3" role="status" aria-label="Loading charts">
-        {Array.from({ length: 3 }, (_, i) => (
-          <Skeleton key={i} className="h-80 rounded-2xl" />
-        ))}
-      </div>
-    );
+    return <DashboardChartsSkeleton />;
   }
 
   const totalTasks = TASK_STATUSES.reduce((n, s) => n + data.byStatus[s], 0);
-  const rings = data.projectCompletion
-    .filter((p) => p.total > 0)
-    .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name))
-    .slice(0, MAX_RINGS)
-    .map((p) => ({ id: p.projectId, label: p.name, done: p.completed, total: p.total }));
   const openTotal = TASK_PRIORITIES.reduce((n, p) => n + data.openByPriority[p], 0);
   const people = [
     ...data.workload.map((w) => ({ id: w.userId, label: w.name, value: w.open })),
@@ -66,9 +59,7 @@ export function DashboardInsights({ orgId }: { orgId: string }) {
   return (
     <section aria-label="Charts" className="flex flex-col gap-4">
       <div className="stagger-in grid gap-4 lg:grid-cols-3">
-        <ChartCard title="Project progress" description="Share of each project's tasks that are done.">
-          {rings.length > 0 ? <RadialRings items={rings} /> : <Empty>No tasks in your projects yet.</Empty>}
-        </ChartCard>
+        <ProjectProgressCard orgId={orgId} projects={data.projectCompletion} />
 
         <ChartCard title="Tasks by status" description="Where every task stands right now.">
           {totalTasks > 0 ? (
@@ -81,7 +72,14 @@ export function DashboardInsights({ orgId }: { orgId: string }) {
           )}
         </ChartCard>
 
-        <ChartCard title="Workload" description="Open tasks per person.">
+        <ChartCard
+          title="Workload"
+          description={
+            data.workloadPeople > data.workload.length
+              ? `Open tasks per person: top ${data.workload.length} of ${formatCount(data.workloadPeople)} people.`
+              : 'Open tasks per person.'
+          }
+        >
           {people.length > 0 ? <BarList items={people} /> : <Empty>No open tasks. Nice work.</Empty>}
         </ChartCard>
       </div>
@@ -90,7 +88,7 @@ export function DashboardInsights({ orgId }: { orgId: string }) {
         <ChartCard
           className="lg:col-span-2"
           title="Completed tasks"
-          description={`${completedRecently} finished in the last ${data.completedByDay.length} days.`}
+          description={`${formatCount(completedRecently)} finished in the last ${data.completedByDay.length} days.`}
         >
           <AreaTrend points={data.completedByDay} unit={['task completed', 'tasks completed']} />
         </ChartCard>

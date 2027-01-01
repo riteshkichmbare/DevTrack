@@ -69,7 +69,7 @@ export function NotificationBell() {
             <span
               key={`badge-${ring}`}
               className={cn(
-                'absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-semibold leading-none text-white',
+                'absolute top-0.5 right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-primary px-1 text-[9.5px] font-semibold leading-none text-primary-foreground',
                 ring > 0 && 'badge-pop',
               )}
             >

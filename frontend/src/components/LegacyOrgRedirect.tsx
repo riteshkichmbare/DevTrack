@@ -1,5 +1,5 @@
 import { Navigate, useLocation, useParams } from 'react-router-dom';
-import { FullPageLoader } from '@/components/FullPageLoader';
+import { RouteSkeleton } from '@/components/PageSkeletons';
 import { useOrganization } from '@/hooks/useOrganizations';
 import { useProject } from '@/hooks/useProjects';
 import { OBJECT_ID, orgPath } from '@/lib/paths';
@@ -16,7 +16,7 @@ export function LegacyOrgRedirect() {
   const project = useProject(orgId, projectMatch?.[1]);
 
   if (!OBJECT_ID.test(orgId)) return <Navigate to="/app" replace />;
-  if (org.isLoading || (projectMatch && project.isLoading)) return <FullPageLoader />;
+  if (org.isLoading || (projectMatch && project.isLoading)) return <RouteSkeleton />;
   if (!org.data) return <Navigate to="/app" replace />;
 
   let sub = rest;

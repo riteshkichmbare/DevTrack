@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { Megaphone, UserPlus } from 'lucide-react';
+import { Megaphone, Search, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Skeleton } from '@/components/ui/skeleton';
+import { MemberRowsSkeleton } from '@/components/PageSkeletons';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { FormError } from '@/components/FormError';
 import { InviteMemberDialog } from '@/components/InviteMemberDialog';
@@ -22,6 +23,10 @@ import type { Member, OrgRole } from '@/types/organization';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 
+/** Rows rendered at a time, and the member count from which the search box shows. */
+const PAGE_SIZE = 50;
+const SEARCH_FROM = 8;
+
 /** A role change waiting for confirmation (only asked when changing your own role). */
 type PendingRoleChange = { member: Member; role: OrgRole };
 
@@ -36,8 +41,19 @@ export function MembersPage() {
   const [announceOpen, setAnnounceOpen] = useState(false);
   const [toRemove, setToRemove] = useState<Member | null>(null);
   const [selfRoleChange, setSelfRoleChange] = useState<PendingRoleChange | null>(null);
+  const [search, setSearch] = useState('');
+  const [limit, setLimit] = useState(PAGE_SIZE);
 
   if (!org) return null; // OrgRoute shows loading and errors
+
+  // Big organizations: search by name, email or role, and render a page of rows at a time.
+  const q = search.trim().toLowerCase();
+  const matching = q
+    ? (members ?? []).filter((m) =>
+        [m.name, m.email, ROLE_LABELS[m.role]].some((text) => text.toLowerCase().includes(q)),
+      )
+    : (members ?? []);
+  const visible = matching.slice(0, limit);
 
   const myRole = org.role;
   const canManage = canManageMembers(myRole);
@@ -60,7 +76,7 @@ export function MembersPage() {
     <div className="mx-auto flex max-w-4xl flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold">Members</h1>
+          <h1 className="text-[1.45rem] font-semibold">Members</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {members ? `${members.length} ${members.length === 1 ? 'person' : 'people'} in ${org.name}.` : `People in ${org.name}.`}
           </p>
@@ -79,13 +95,28 @@ export function MembersPage() {
         )}
       </div>
 
+      {members && members.length > SEARCH_FROM && (
+        <div className="relative max-w-sm">
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            type="search"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setLimit(PAGE_SIZE);
+            }}
+            placeholder="Search by name, email or role"
+            aria-label="Search members"
+            className="pl-8"
+          />
+        </div>
+      )}
+
       <Card className="py-0">
         <CardContent className="p-0">
           {isLoading ? (
-            <div className="flex flex-col gap-3 p-6">
-              <Skeleton className="h-10 w-full" />
-              <Skeleton className="h-10 w-full" />
-              <Skeleton className="h-10 w-full" />
+            <div className="px-6">
+              <MemberRowsSkeleton rows={5} />
             </div>
           ) : error ? (
             <div className="p-6">
@@ -107,7 +138,7 @@ export function MembersPage() {
                   </tr>
                 </thead>
                 <tbody className="stagger-in divide-y">
-                  {members?.map((member) => {
+                  {visible.map((member) => {
                     const isMe = member.userId === user?.id;
                     const editable = canEditMember(myRole, member.role);
                     return (
@@ -166,6 +197,19 @@ export function MembersPage() {
                   })}
                 </tbody>
               </table>
+              {q && matching.length === 0 && (
+                <p className="px-6 py-8 text-center text-sm text-muted-foreground">No one matches “{search.trim()}”.</p>
+              )}
+              {matching.length > visible.length && (
+                <div className="flex items-center justify-between gap-3 border-t px-6 py-3 text-sm text-muted-foreground">
+                  <span>
+                    Showing {visible.length} of {matching.length}
+                  </span>
+                  <Button variant="outline" size="sm" onClick={() => setLimit((n) => n + PAGE_SIZE)}>
+                    Show {Math.min(PAGE_SIZE, matching.length - visible.length)} more
+                  </Button>
+                </div>
+              )}
             </div>
           )}
         </CardContent>

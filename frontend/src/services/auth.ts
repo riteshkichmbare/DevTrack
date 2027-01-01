@@ -44,6 +44,12 @@ export async function resetPassword(token: string, password: string): Promise<st
   return data.message;
 }
 
+/** Checks the current password, sets the new one, and logs out every other session. */
+export async function changePassword(input: { currentPassword: string; newPassword: string }): Promise<string> {
+  const data = await api<MessageResponse>('/auth/change-password', { method: 'POST', body: JSON.stringify(input) });
+  return data.message;
+}
+
 /** A full-page navigation (not fetch): the server redirects to Google and back to /app. */
 export const GOOGLE_SIGN_IN_URL = `${BASE_URL}/auth/google`;
 

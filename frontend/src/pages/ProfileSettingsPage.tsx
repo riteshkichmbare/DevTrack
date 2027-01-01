@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useMutation } from '@tanstack/react-query';
 import {
   Bell,
-  Building2,
+  ChevronRight,
   CalendarDays,
   KeyRound,
   Loader2,
@@ -23,6 +24,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { ChangePasswordDialog } from '@/components/ChangePasswordDialog';
 import { DeleteAccountDialog } from '@/components/DeleteAccountDialog';
 import { EmailNotificationsCard } from '@/components/EmailNotificationsCard';
 import { PersonalizationCard } from '@/components/PersonalizationCard';
@@ -30,10 +32,17 @@ import { FieldError } from '@/components/FieldError';
 import { FormError } from '@/components/FormError';
 import { useAuth, useLogout, useUpdateProfile } from '@/hooks/useAuth';
 import { useOrganizations } from '@/hooks/useOrganizations';
+import { useTaskSummaries } from '@/hooks/useTasks';
+import { CountUp } from '@/components/CountUp';
+import { Skeleton } from '@/components/ui/skeleton';
+import { solidTone } from '@/lib/colors';
+import { getLastOrgId } from '@/lib/lastOrg';
+import { orgPath } from '@/lib/paths';
 import { initials } from '@/lib/initials';
 import { ROLE_LABELS } from '@/lib/permissions';
 import { profileSchema, type ProfileFormValues } from '@/lib/validation';
 import { getErrorMessage } from '@/lib/errors';
+import * as authService from '@/services/auth';
 import { applyServerFieldErrors } from '@/lib/serverErrors';
 import { cn } from '@/lib/utils';
 import type { User } from '@/types/auth';
@@ -85,9 +94,9 @@ export function ProfileSettingsPage() {
               onClick={() => open(id)}
               aria-current={section === id ? 'page' : undefined}
               className={cn(
-                'flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+                'flex h-8 shrink-0 items-center gap-2.5 rounded-md px-2.5 text-left text-sm font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
                 section === id
-                  ? 'bg-primary-soft text-accent-foreground'
+                  ? 'bg-accent text-foreground'
                   : 'text-muted-foreground hover:bg-muted hover:text-foreground',
               )}
             >
@@ -106,40 +115,82 @@ export function ProfileSettingsPage() {
           )}
           {section === 'personalization' && <PersonalizationCard />}
           {section === 'notifications' && <EmailNotificationsCard />}
-          {section === 'security' && <SecurityCard email={user.email} />}
+          {section === 'security' && <SecurityCard email={user.email} hasPassword={user.hasPassword !== false} />}
         </div>
       </div>
     </div>
   );
 }
 
-/** A banner in the accent colour with a large avatar, the name and the basics. */
+/** Your organizations with your numbers in each (from the cached dashboard summaries). */
+function useMyWork() {
+  const { data: orgs, isLoading: orgsLoading } = useOrganizations();
+  const summaries = useTaskSummaries((orgs ?? []).map((o) => o.id));
+  const byOrg = new Map((orgs ?? []).map((o, i) => [o.id, summaries[i]?.data]));
+  const loading = orgsLoading || summaries.some((s) => s.isLoading);
+  const sum = (metric: 'assignedToMe' | 'completedThisWeek') =>
+    [...byOrg.values()].reduce((total, s) => total + (s?.[metric] ?? 0), 0);
+  return {
+    orgs: orgs ?? [],
+    byOrg,
+    loading,
+    totals: { orgs: orgs?.length ?? 0, assigned: sum('assignedToMe'), doneThisWeek: sum('completedThisWeek') },
+  };
+}
+
+type Stat = { label: string; short?: string; value: number };
+
+/** Avatar, name and the basics, with your numbers in a hairline strip beside them. */
 function ProfileHeader({ user }: { user: User }) {
+  const { totals, loading } = useMyWork();
+  const stats: Stat[] = [
+    { label: totals.orgs === 1 ? 'Organization' : 'Organizations', short: totals.orgs === 1 ? 'Org' : 'Orgs', value: totals.orgs },
+    { label: 'Open for you', value: totals.assigned },
+    { label: 'Done this week', value: totals.doneThisWeek },
+  ];
+
   return (
-    <Card className="gap-0 py-0">
-      <div className="profile-banner h-28 md:h-32" aria-hidden />
-      <div className="flex flex-col gap-4 px-5 pt-4 pb-5 sm:flex-row sm:items-end sm:px-7">
-        <Avatar className="-mt-16 size-24 shrink-0 rounded-full ring-4 ring-card md:-mt-[4.5rem] md:size-28">
+    <section aria-label="Your profile" className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex min-w-0 items-center gap-4">
+        <Avatar className="size-14 shrink-0 rounded-full">
           {user.avatarUrl && <AvatarImage src={user.avatarUrl} alt="" />}
-          <AvatarFallback className="bg-primary-soft text-3xl font-bold text-accent-foreground">
-            {initials(user.name)}
-          </AvatarFallback>
+          <AvatarFallback className="bg-muted text-lg font-medium">{initials(user.name)}</AvatarFallback>
         </Avatar>
-        <div className="flex min-w-0 flex-1 flex-col gap-1.5 sm:pb-1">
-          <h1 className="truncate text-2xl font-bold md:text-3xl">{user.name}</h1>
-          <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted-foreground">
+        <div className="flex min-w-0 flex-col gap-1">
+          <h1 className="truncate text-[1.45rem] font-semibold">{user.name}</h1>
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
             <span className="flex min-w-0 items-center gap-1.5">
-              <Mail className="size-4 shrink-0" aria-hidden />
+              <Mail className="size-3.5 shrink-0" aria-hidden />
               <span className="truncate">{user.email}</span>
             </span>
             <span className="flex items-center gap-1.5">
-              <CalendarDays className="size-4 shrink-0" aria-hidden />
+              <CalendarDays className="size-3.5 shrink-0" aria-hidden />
               Member since {memberSince.format(new Date(user.createdAt))}
             </span>
           </div>
         </div>
       </div>
-    </Card>
+
+      <dl className="grid grid-cols-3 gap-px overflow-hidden rounded-xl border bg-border">
+        {stats.map(({ label, short, value }) => (
+          <div key={label} className="flex min-w-0 flex-col-reverse gap-0.5 bg-card px-4 py-2.5 lg:w-36">
+            <dt className="text-xs leading-tight text-muted-foreground">
+              {short ? (
+                <>
+                  <span className="sm:hidden">{short}</span>
+                  <span className="hidden sm:inline">{label}</span>
+                </>
+              ) : (
+                label
+              )}
+            </dt>
+            <dd className="text-xl leading-tight font-semibold tracking-[-0.02em] tabular-nums">
+              {loading ? <Skeleton className="h-6 w-8" /> : <CountUp value={value} />}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }
 
@@ -152,6 +203,7 @@ function PersonalDetailsCard({ user }: { user: User }) {
     handleSubmit,
     reset,
     setError,
+    watch,
     formState: { errors, isDirty },
   } = useForm<ProfileFormValues>({
     resolver: zodResolver(profileSchema),
@@ -172,6 +224,7 @@ function PersonalDetailsCard({ user }: { user: User }) {
   });
 
   const isSaving = updateMutation.isPending;
+  const previewName = watch('name')?.trim() || user.name;
 
   return (
     <Card>
@@ -182,6 +235,23 @@ function PersonalDetailsCard({ user }: { user: User }) {
       <CardContent>
         <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
           <FormError message={formError} />
+          <div className="flex items-center gap-3 rounded-2xl border border-dashed bg-muted/40 p-3" aria-live="polite">
+            <Avatar className="size-10">
+              {user.avatarUrl && <AvatarImage src={user.avatarUrl} alt="" />}
+              <AvatarFallback className="bg-primary-soft font-semibold text-accent-foreground">
+                {initials(previewName)}
+              </AvatarFallback>
+            </Avatar>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-semibold">{previewName}</p>
+              <p className="text-xs text-muted-foreground">How teammates see you on cards, comments and the members list</p>
+            </div>
+            {isDirty && (
+              <Badge variant="outline" className="shrink-0 border-amber-300 text-amber-700 dark:border-amber-400/40 dark:text-amber-300">
+                Unsaved
+              </Badge>
+            )}
+          </div>
           <div className="grid gap-5 sm:grid-cols-2">
             <div className="flex flex-col gap-2">
               <Label htmlFor="profile-name">Full name</Label>
@@ -219,42 +289,84 @@ function PersonalDetailsCard({ user }: { user: User }) {
   );
 }
 
-/** Where you are a member, and your role in each. */
+/** Where you are a member: your role, what is on your plate there, and which one is open now. */
 function OrganizationsCard() {
-  const { data: orgs } = useOrganizations();
-  if (!orgs || orgs.length === 0) return null;
+  const { orgs, byOrg, loading } = useMyWork();
+  const lastOrgId = getLastOrgId();
+  if (orgs.length === 0) return null;
 
   return (
     <Card>
       <CardHeader>
         <CardTitle>Your organizations</CardTitle>
-        <CardDescription>Teams you belong to and your role in each.</CardDescription>
+        <CardDescription>Teams you belong to, your role, and what is waiting for you in each.</CardDescription>
       </CardHeader>
       <CardContent>
         <ul className="flex flex-col divide-y">
-          {orgs.map((org) => (
-            <li key={org.id}>
-              <Link
-                to={`/app/${org.slug}`}
-                className="-mx-2 flex items-center gap-3 rounded-xl px-2 py-3 transition-colors hover:bg-muted"
-              >
-                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary-soft text-accent-foreground">
-                  <Building2 className="size-5" aria-hidden />
-                </span>
-                <span className="min-w-0 flex-1 truncate font-medium">{org.name}</span>
-                <Badge variant="secondary">{ROLE_LABELS[org.role]}</Badge>
-              </Link>
-            </li>
-          ))}
+          {orgs.map((org) => {
+            const summary = byOrg.get(org.id);
+            return (
+              <li key={org.id}>
+                <Link
+                  to={orgPath(org.slug)}
+                  className="group -mx-2 flex items-center gap-3 rounded-md px-2 py-2.5 transition-colors hover:bg-muted"
+                >
+                  <span
+                    className={cn(
+                      'grid size-7 shrink-0 place-items-center rounded-md text-xs font-semibold text-white',
+                      solidTone(org.slug),
+                    )}
+                    aria-hidden
+                  >
+                    {org.name.trim().charAt(0).toUpperCase()}
+                  </span>
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="flex items-center gap-2">
+                      <span className="truncate font-medium">{org.name}</span>
+                      {org.id === lastOrgId && (
+                        <Badge variant="outline" className="shrink-0 text-[11px]">
+                          Current
+                        </Badge>
+                      )}
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      {loading && !summary ? (
+                        <Skeleton className="mt-1 h-3 w-40" />
+                      ) : summary ? (
+                        <>
+                          {summary.assignedToMe} open for you · {summary.completedThisWeek} done this week
+                          {summary.overdue > 0 && <span className="text-rose-600 dark:text-rose-400"> · {summary.overdue} overdue</span>}
+                        </>
+                      ) : (
+                        'Open the dashboard'
+                      )}
+                    </span>
+                  </span>
+                  <Badge variant="secondary">{ROLE_LABELS[org.role]}</Badge>
+                  <ChevronRight
+                    className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
+                    aria-hidden
+                  />
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       </CardContent>
     </Card>
   );
 }
 
-function SecurityCard({ email }: { email: string }) {
+function SecurityCard({ email, hasPassword }: { email: string; hasPassword: boolean }) {
   const logoutMutation = useLogout();
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  // Google-only accounts have no current password to confirm: email them a link to set one.
+  const sendLink = useMutation({
+    mutationFn: () => authService.forgotPassword(email),
+    onSuccess: () => toast.success('Check your inbox', { description: `We sent a link to set a password to ${email}.` }),
+    onError: (err) => toast.error(getErrorMessage(err)),
+  });
   const navigate = useNavigate();
 
   const logOut = () =>
@@ -277,11 +389,22 @@ function SecurityCard({ email }: { email: string }) {
             </span>
             <div className="min-w-0 flex-1">
               <p className="font-medium">Password</p>
-              <p className="text-sm text-muted-foreground">We will email you a link to set a new password.</p>
+              <p className="text-sm text-muted-foreground">
+                {hasPassword
+                  ? 'Change it any time. You will need your current password.'
+                  : 'You sign in with Google. Set a password to also log in with your email.'}
+              </p>
             </div>
-            <Button variant="outline" asChild>
-              <Link to="/forgot-password">Change password</Link>
-            </Button>
+            {hasPassword ? (
+              <Button variant="outline" onClick={() => setPasswordOpen(true)}>
+                Change password
+              </Button>
+            ) : (
+              <Button variant="outline" onClick={() => sendLink.mutate()} disabled={sendLink.isPending}>
+                {sendLink.isPending && <Loader2 className="animate-spin" />}
+                Email me a link
+              </Button>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-4 pt-5">
             <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-muted text-muted-foreground">
@@ -318,7 +441,8 @@ function SecurityCard({ email }: { email: string }) {
             Delete account
           </Button>
         </CardContent>
-        <DeleteAccountDialog email={email} open={deleteOpen} onOpenChange={setDeleteOpen} />
+        <DeleteAccountDialog email={email} hasPassword={hasPassword} open={deleteOpen} onOpenChange={setDeleteOpen} />
+        <ChangePasswordDialog open={passwordOpen} onOpenChange={setPasswordOpen} />
       </Card>
     </>
   );

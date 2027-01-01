@@ -4,8 +4,9 @@ import { CSS } from '@dnd-kit/utilities';
 import { CalendarDays, MessageSquare } from 'lucide-react';
 import { PersonAvatar } from '@/components/PersonAvatar';
 import { cn } from '@/lib/utils';
-import { labelTone } from '@/lib/colors';
-import { formatDueDate, isOverdue, PRIORITY_BADGE, PRIORITY_LABELS } from '@/lib/tasks';
+import { solidTone } from '@/lib/colors';
+import { formatDueDate, isOverdue } from '@/lib/tasks';
+import { PriorityIcon } from './PriorityIcon';
 import type { Task } from '@/types/task';
 
 const MAX_LABELS = 2;
@@ -18,31 +19,38 @@ export function TaskCardBody({ task, dragging = false }: { task: Task; dragging?
   return (
     <div
       className={cn(
-        'flex flex-col gap-2.5 rounded-2xl border border-transparent bg-card p-3.5 text-left shadow-card transition-[box-shadow,border-color,translate] duration-200 hover:border-primary/25',
-        !dragging && 'hover:-translate-y-0.5 hover:shadow-md motion-reduce:hover:translate-y-0',
-        dragging && 'shadow-xl ring-2 ring-primary/40', // no rotation: it skews the measured box and confuses keyboard moves
+        'flex flex-col gap-2 rounded-lg border bg-card px-3 py-2.5 text-left transition-colors duration-100 hover:border-foreground/15',
+        dragging && 'border-foreground/20 shadow-2xl shadow-black/40', // no rotation: it skews the measured box and confuses keyboard moves
       )}
     >
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-semibold', PRIORITY_BADGE[task.priority])}>
-          {PRIORITY_LABELS[task.priority]}
+      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        <span className="tabular-nums">{task.key}</span>
+        <span className="ml-auto">
+          {task.assignee ? (
+            <PersonAvatar name={task.assignee.name} avatarUrl={task.assignee.avatarUrl} size="sm" />
+          ) : (
+            <span className="sr-only">Unassigned</span>
+          )}
         </span>
-        {task.labels.slice(0, MAX_LABELS).map((label) => (
-          <span key={label} className={cn('max-w-32 truncate rounded-full px-2 py-0.5 text-[11px] font-medium', labelTone(label))}>
-            {label}
-          </span>
-        ))}
-        {extraLabels > 0 && <span className="text-[11px] font-medium text-muted-foreground">+{extraLabels}</span>}
       </div>
       <div className="flex flex-col gap-1">
-        <p className="line-clamp-3 text-[0.9rem] leading-snug font-semibold break-words">{task.title}</p>
+        <p className="line-clamp-3 text-[0.9rem] leading-snug font-medium break-words">{task.title}</p>
         {task.description && <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">{task.description}</p>}
       </div>
-      <div className="flex items-center gap-3 border-t border-border/70 pt-2.5 text-xs text-muted-foreground">
-        <span className="font-medium tabular-nums">{task.key}</span>
+      <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+        <span className="grid size-5 place-items-center rounded border">
+          <PriorityIcon priority={task.priority} />
+        </span>
+        {task.labels.slice(0, MAX_LABELS).map((label) => (
+          <span key={label} className="flex h-5 max-w-32 items-center gap-1.5 rounded border px-1.5">
+            <span className={cn('size-1.5 shrink-0 rounded-full', solidTone(label))} aria-hidden />
+            <span className="truncate">{label}</span>
+          </span>
+        ))}
+        {extraLabels > 0 && <span>+{extraLabels}</span>}
         {task.dueDate && (
-          <span className={cn('flex items-center gap-1', overdue && 'font-semibold text-rose-600 dark:text-rose-400')}>
-            <CalendarDays className="size-3.5" aria-hidden />
+          <span className={cn('flex h-5 items-center gap-1 rounded border px-1.5', overdue && 'border-destructive/40 text-destructive')}>
+            <CalendarDays className="size-3" aria-hidden />
             <span>
               {overdue && <span className="sr-only">Overdue, due </span>}
               {formatDueDate(task.dueDate)}
@@ -51,17 +59,10 @@ export function TaskCardBody({ task, dragging = false }: { task: Task; dragging?
         )}
         {task.commentCount > 0 && (
           <span className="flex items-center gap-1" aria-label={`${task.commentCount} comments`}>
-            <MessageSquare className="size-3.5" aria-hidden />
+            <MessageSquare className="size-3" aria-hidden />
             {task.commentCount}
           </span>
         )}
-        <span className="ml-auto">
-          {task.assignee ? (
-            <PersonAvatar name={task.assignee.name} avatarUrl={task.assignee.avatarUrl} size="sm" />
-          ) : (
-            <span className="sr-only">Unassigned</span>
-          )}
-        </span>
       </div>
     </div>
   );

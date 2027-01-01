@@ -17,6 +17,7 @@ import {
 import { orgInvitationRouter } from './invitation.routes.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { requireOrgMember } from '../middleware/requireOrgMember.js';
+import { invalidateCacheOnWrite } from '../middleware/cache.js';
 import { requireRole } from '../middleware/requireRole.js';
 import { validate } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
@@ -38,6 +39,8 @@ router.post('/', validate({ body: createOrganizationSchema }), asyncHandler(crea
  */
 export const orgRouter = Router({ mergeParams: true });
 orgRouter.use(requireOrgMember);
+// Any successful change in the organization clears its cached reads (see middleware/cache.ts).
+orgRouter.use(invalidateCacheOnWrite);
 
 orgRouter.get('/', getOrganization);
 orgRouter.patch('/', requireRole('admin'), validate({ body: updateOrganizationSchema }), asyncHandler(updateOrganization));
