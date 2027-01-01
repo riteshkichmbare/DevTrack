@@ -3,6 +3,7 @@ import { CommentModel, type CommentDocument } from '../models/comment.model.js';
 import { TaskModel } from '../models/task.model.js';
 import { ApiError } from '../utils/ApiError.js';
 import { notify, taskKey, taskLink } from '../utils/notify.js';
+import { emitToProject, socketIdFrom } from '../realtime/io.js';
 import { sendSuccess } from '../utils/apiResponse.js';
 import { canManageProject } from '../utils/projectPermissions.js';
 import { PUBLIC_USER_FIELDS, toPersonOrNull } from '../utils/publicUser.js';
@@ -33,6 +34,12 @@ export function commentToResponse(comment: CommentDocument, req: Request) {
     canEdit: isAuthor(comment, req),
     canDelete: canDelete(comment, req),
   };
+}
+
+/** Tells everyone else viewing the project which comment changed (they reload that task). */
+function broadcastComment(req: Request, event: 'comment:created' | 'comment:updated' | 'comment:deleted', comment: CommentDocument) {
+  const projectId = String(comment.project);
+  emitToProject(projectId, event, { projectId, taskId: String(comment.task), commentId: String(comment._id) }, socketIdFrom(req));
 }
 
 /** The comment :commentId, only on this task (loadTask already limited it to this organization). */
@@ -98,6 +105,7 @@ export async function createComment(req: Request, res: Response) {
 
   await comment.populate({ path: 'author', select: PUBLIC_USER_FIELDS });
   sendSuccess(res, { comment: commentToResponse(comment, req) }, 201);
+  broadcastComment(req, 'comment:created', comment);
 }
 
 /** PATCH /tasks/:taskId/comments/:commentId (its author only). */
@@ -110,6 +118,7 @@ export async function updateComment(req: Request, res: Response) {
     comment.body = body;
     comment.editedAt = new Date();
     await comment.save();
+    broadcastComment(req, 'comment:updated', comment);
   }
   await comment.populate({ path: 'author', select: PUBLIC_USER_FIELDS });
   sendSuccess(res, { comment: commentToResponse(comment, req) });
@@ -126,6 +135,7 @@ export async function deleteComment(req: Request, res: Response) {
   // Only count what was really deleted (two deletes at the same moment must not go below zero).
   if (deletedCount) {
     await TaskModel.updateOne({ _id: comment.task, commentCount: { $gt: 0 } }, { $inc: { commentCount: -1 } });
+    broadcastComment(req, 'comment:deleted', comment);
   }
   sendSuccess(res, null);
 }

@@ -2,6 +2,7 @@ import type { Types } from 'mongoose';
 import { ProjectModel } from '../models/project.model.js';
 import { TaskModel } from '../models/task.model.js';
 import { TaskLinkModel, type TaskLinkKind } from '../models/taskLink.model.js';
+import { emitToProject } from '../realtime/io.js';
 
 /**
  * A task key like WEB-12 inside free text: a project key (2-6 letters/digits, starting with a
@@ -70,6 +71,11 @@ export async function linkMentionedTasks(
     })),
     { ordered: false },
   );
+
+  // Anyone with those tasks open sees the new commit or pull request state.
+  const idsByProject = new Map<string, string[]>();
+  for (const task of tasks) idsByProject.set(String(task.project), [...(idsByProject.get(String(task.project)) ?? []), String(task._id)]);
+  for (const [projectId, taskIds] of idsByProject) emitToProject(projectId, 'github:changed', { projectId, taskIds });
 
   const keyByProject = new Map(projects.map((p) => [String(p._id), p.key]));
   return tasks.map((t) => `${keyByProject.get(String(t.project))}-${t.number}`);

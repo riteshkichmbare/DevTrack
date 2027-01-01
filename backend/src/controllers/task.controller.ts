@@ -1,4 +1,5 @@
 import { notify, taskKey, taskLink } from '../utils/notify.js';
+import { emitToProject, socketIdFrom } from '../realtime/io.js';
 import type { Request, Response } from 'express';
 import type { Types } from 'mongoose';
 import { CommentModel } from '../models/comment.model.js';
@@ -37,8 +38,8 @@ function toDay(date: Date | null | undefined): string | null {
   return date ? date.toISOString().slice(0, 10) : null;
 }
 
-/** The task as the client sees it. Call after populating TASK_POPULATE. */
-export function taskToResponse(task: TaskDocument, project: ProjectDocument, req: Request) {
+/** The task as anyone viewing the project sees it (no per-viewer fields). Call after populating TASK_POPULATE. */
+export function taskToPublic(task: TaskDocument, project: ProjectDocument) {
   const createdBy = toPersonOrNull(task.createdBy) ?? {
     userId: idOf(task.createdBy),
     name: 'Former member',
@@ -66,6 +67,13 @@ export function taskToResponse(task: TaskDocument, project: ProjectDocument, req
     statusChangedAt: task.statusChangedAt ?? null,
     createdAt: task.createdAt,
     updatedAt: task.updatedAt,
+  };
+}
+
+/** The task as this viewer sees it. Call after populating TASK_POPULATE. */
+export function taskToResponse(task: TaskDocument, project: ProjectDocument, req: Request) {
+  return {
+    ...taskToPublic(task, project),
     canDelete: canDeleteTask(req.membership!.role, req.user!._id, project, { createdBy: idOf(task.createdBy) }),
   };
 }
@@ -93,6 +101,13 @@ function taskNotice(req: Request, task: TaskDocument) {
 async function respondWithTask(res: Response, req: Request, task: TaskDocument, status = 200) {
   await task.populate(TASK_POPULATE);
   sendSuccess(res, { task: taskToResponse(task, req.project!, req) }, status);
+}
+
+/** Tells everyone else viewing the project. Call after respondWithTask (the task is populated). */
+function broadcastTask(req: Request, task: TaskDocument, event: 'task:created' | 'task:updated', renumbered = false) {
+  const projectId = String(task.project);
+  const payload = { projectId, task: taskToPublic(task, req.project!), ...(event === 'task:updated' ? { renumbered } : {}) };
+  emitToProject(projectId, event, payload, socketIdFrom(req));
 }
 
 function assertAssignable(project: ProjectDocument, userId: string) {
@@ -260,6 +275,7 @@ export async function createTask(req: Request, res: Response) {
 
   if (task.assignee) await notify({ type: 'task_assigned', recipients: [task.assignee], ...taskNotice(req, task) });
   await respondWithTask(res, req, task, 201);
+  broadcastTask(req, task, 'task:created');
 }
 
 /** GET /tasks/:taskId: the task and all its comments, oldest first. */
@@ -309,10 +325,12 @@ export async function updateTask(req: Request, res: Response) {
 
   await task.save();
 
+  let renumbered = false;
   if (input.position !== undefined && (await tooCloseToNeighbour(task))) {
+    renumbered = true;
     await renumberColumn(task.project, task.status);
-    const renumbered = await TaskModel.findById(task._id).select('position');
-    task.position = renumbered!.position;
+    const fresh = await TaskModel.findById(task._id).select('position');
+    task.position = fresh!.position;
   }
 
   const assignee = refId(task.assignee);
@@ -324,6 +342,7 @@ export async function updateTask(req: Request, res: Response) {
     await notify({ type: 'task_status_changed', recipients: [assignee], ...notice, data: { ...notice.data, status: task.status } });
   }
   await respondWithTask(res, req, task);
+  broadcastTask(req, task, 'task:updated', renumbered);
 }
 
 /** POST /tasks/:taskId/move: like a PATCH drag, but the server works out the position from the neighbours. */
@@ -332,8 +351,10 @@ export async function moveTask(req: Request, res: Response) {
   const task = req.task!;
   const previousStatus = task.status;
 
+  let renumbered = false;
   let position = await dropPosition(task, input);
   if (position === null) {
+    renumbered = true;
     await renumberColumn(task.project, input.status, task._id);
     position = await dropPosition(task, input);
     // Still no room after renumbering: beforeId is not above afterId.
@@ -350,6 +371,7 @@ export async function moveTask(req: Request, res: Response) {
     await notify({ type: 'task_status_changed', recipients: [assignee], ...notice, data: { ...notice.data, status: task.status } });
   }
   await respondWithTask(res, req, task);
+  broadcastTask(req, task, 'task:updated', renumbered);
 }
 
 /** DELETE /tasks/:taskId (its creator or a manager). Its number is not reused. */
@@ -364,6 +386,7 @@ export async function deleteTask(req: Request, res: Response) {
     await TaskModel.deleteOne({ _id: task._id, organization: task.organization }, { session });
   });
   sendSuccess(res, null);
+  emitToProject(String(task.project), 'task:deleted', { projectId: String(task.project), taskId: String(task._id) }, socketIdFrom(req));
 }
 
 /**

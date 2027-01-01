@@ -7,6 +7,7 @@ import { UserModel } from '../models/user.model.js';
 import { notificationEmail } from './emailTemplates.js';
 import { logger } from './logger.js';
 import { mailer, type EmailMessage } from './mailer.js';
+import { emitToUser } from '../realtime/io.js';
 
 /** The email preferences a user can turn on or off (in-app notifications are always on). */
 export const EMAIL_PREFERENCES = ['assigned', 'comments', 'statusChanges', 'pullRequests', 'projectAdded', 'announcements'] as const;
@@ -115,6 +116,9 @@ export async function notify(input: NotifyInput): Promise<void> {
         link: input.link ?? null,
       })),
     );
+
+    // The bell updates at once for anyone online.
+    for (const doc of docs) emitToUser(String(doc.user), 'notification:created', { id: String(doc._id) });
 
     const preference = EMAIL_PREFERENCE_FOR[input.type];
     if (!preference || docs.length === 0) return;
