@@ -3,6 +3,7 @@ import type request from 'supertest';
 import { Types } from 'mongoose';
 import { createApp } from '../src/app.js';
 import { ActivityModel } from '../src/models/activity.model.js';
+import { UserModel } from '../src/models/user.model.js';
 import { linkMentionedTasks } from '../src/utils/taskKeys.js';
 import { useTestDatabase } from './helpers/db.js';
 import { addMember, createOrg, signUp } from './helpers/users.js';
@@ -109,6 +110,34 @@ describe('task activity', () => {
     await t.alice.agent.delete(`${t.orgUrl}/members/${t.dev.id}`).expect(200);
     const { list } = await activity(t.alice.agent, t.task(task.id));
     expect(list.find((a) => a.type === 'priority')?.actor?.name).toBe('Dev');
+  });
+
+  it('the history line exists as soon as the change is answered', async () => {
+    const t = await team();
+    const task = await newTask(t.alice.agent, t.tasks);
+    await t.alice.agent.patch(t.task(task.id)).send({ assigneeId: t.dev.id }).expect(200);
+    expect(await ActivityModel.countDocuments({ task: task.id, type: 'assignee' })).toBe(1);
+  });
+
+  it('shows the name stored at the time, even after the person renames themselves', async () => {
+    const t = await team();
+    const task = await newTask(t.alice.agent, t.tasks);
+    await t.dev.agent.patch(t.task(task.id)).send({ priority: 'urgent' }).expect(200);
+    await UserModel.updateOne({ _id: t.dev.id }, { $set: { name: 'Devon' } });
+    const { list } = await activity(t.alice.agent, t.task(task.id));
+    expect(list.find((a) => a.type === 'priority')?.actor?.name).toBe('Dev');
+  });
+
+  it('records a reassignment between two people with the same name', async () => {
+    const t = await team();
+    const twin = await signUp(app, 'Twin');
+    await addMember(t.org.id, twin.id, 'developer');
+    await UserModel.updateOne({ _id: twin.id }, { $set: { name: 'Dev' } });
+    await t.alice.agent.post(`${t.orgUrl}/projects/${t.project.id}/members`).send({ userId: twin.id }).expect((r) => expect(r.status).toBeLessThan(300));
+    const task = await newTask(t.alice.agent, t.tasks, { assigneeId: t.dev.id });
+    await t.alice.agent.patch(t.task(task.id)).send({ assigneeId: twin.id }).expect(200);
+    const { list } = await activity(t.alice.agent, t.task(task.id));
+    expect(list.filter((a) => a.type === 'assignee')).toHaveLength(1);
   });
 
   it('returns the newest 200 and the total', async () => {

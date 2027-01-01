@@ -59,7 +59,7 @@ export type TaskActivity = {
   type: TaskActivityType;
   from: string | null;
   to: string | null;
-  /** null: GitHub. userId is null when the person has since left. */
+  /** null: GitHub. `name` is as it was at the time; userId is null once the account was deleted. */
   actor: { userId: string | null; name: string; avatarUrl: string | null } | null;
   createdAt: string;
 };

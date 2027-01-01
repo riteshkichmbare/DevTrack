@@ -124,10 +124,16 @@ export function useUpdateTask(orgId: string, projectId: string) {
       queryClient.setQueryData(context.detailKey, context.previousDetail);
     },
 
-    onSuccess: (task, { changes }) => {
+    onSuccess: (task, variables) => {
+      const { changes } = variables;
       cache.putTask(task);
       // Our own change adds history lines; the live event skips this tab, so reload the open task.
-      void queryClient.invalidateQueries({ queryKey: taskQueryKey(orgId, task.id), exact: true });
+      // Not while another edit of this task is still saving: the reload would briefly show its old
+      // value. That edit's own success reloads it.
+      const otherEditSaving = queryClient.isMutating({
+        predicate: (m) => m.state.variables !== variables && (m.state.variables as { taskId?: string } | undefined)?.taskId === task.id,
+      });
+      if (otherEditSaving === 0) void queryClient.invalidateQueries({ queryKey: taskQueryKey(orgId, task.id), exact: true });
       // The server renumbered the column (positions got too close): reload the board.
       if (changes.position !== undefined && task.position !== changes.position) {
         void queryClient.invalidateQueries({ queryKey: listKey });

@@ -25,6 +25,7 @@ export interface ActivityInput {
 /** The fields whose changes are recorded, as display text. */
 export interface TaskSnapshot {
   status: TaskStatus;
+  assigneeId: string | null;
   assigneeName: string | null;
   priority: TaskPriority;
   dueDate: string | null; // YYYY-MM-DD
@@ -40,7 +41,7 @@ const clip = (text: string | null) => (text && text.length > 300 ? `${text.slice
 export function taskChanges(before: TaskSnapshot, after: TaskSnapshot): { type: ActivityType; from: string | null; to: string | null }[] {
   const changes: { type: ActivityType; from: string | null; to: string | null }[] = [];
   if (before.status !== after.status) changes.push({ type: 'status', from: STATUS_LABELS[before.status], to: STATUS_LABELS[after.status] });
-  if (before.assigneeName !== after.assigneeName) changes.push({ type: 'assignee', from: before.assigneeName, to: after.assigneeName });
+  if (before.assigneeId !== after.assigneeId) changes.push({ type: 'assignee', from: before.assigneeName, to: after.assigneeName });
   if (before.priority !== after.priority) changes.push({ type: 'priority', from: PRIORITY_LABELS[before.priority], to: PRIORITY_LABELS[after.priority] });
   if (before.dueDate !== after.dueDate) changes.push({ type: 'due_date', from: before.dueDate, to: after.dueDate });
   if (before.title !== after.title) changes.push({ type: 'title', from: clip(before.title), to: clip(after.title) });
@@ -96,10 +97,8 @@ export async function taskActivity(taskId: Id) {
 
 function activityToResponse(doc: ActivityDocument) {
   const person = toPersonOrNull(doc.actor);
-  const actor = person
-    ? { userId: person.userId, name: person.name, avatarUrl: person.avatarUrl ?? null }
-    : doc.actorName
-      ? { userId: null, name: doc.actorName, avatarUrl: null } // they have left or deleted their account
-      : null; // GitHub
+  // The name as it was at the time; the current account (if it still exists) only gives the picture.
+  const name = doc.actorName ?? person?.name ?? null;
+  const actor = name ? { userId: person?.userId ?? null, name, avatarUrl: person?.avatarUrl ?? null } : null; // null: GitHub
   return { id: String(doc._id), type: doc.type, from: doc.from ?? null, to: doc.to ?? null, actor, createdAt: doc.createdAt };
 }

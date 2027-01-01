@@ -9,6 +9,7 @@ import { recordActivity, taskActivity, taskChanges, type TaskSnapshot } from '..
 import { ProjectModel, type ProjectDocument } from '../models/project.model.js';
 import { TASK_STATUSES, TaskModel, type TaskDocument, type TaskStatus } from '../models/task.model.js';
 import { ApiError } from '../utils/ApiError.js';
+import { logger } from '../utils/logger.js';
 import { sendSuccess } from '../utils/apiResponse.js';
 import { canDeleteTask, isProjectMember } from '../utils/projectPermissions.js';
 import { PUBLIC_USER_FIELDS, toPersonOrNull } from '../utils/publicUser.js';
@@ -85,6 +86,7 @@ export function taskToResponse(task: TaskDocument, project: ProjectDocument, req
 function snapshot(task: TaskDocument, assigneeName: string | null): TaskSnapshot {
   return {
     status: task.status,
+    assigneeId: refId(task.assignee),
     assigneeName,
     priority: task.priority,
     dueDate: toDay(task.dueDate),
@@ -104,6 +106,15 @@ async function namesOf(...ids: (string | null)[]): Promise<Map<string, string>> 
 
 /** Records what changed between `before` and the saved task. */
 async function recordChanges(req: Request, task: TaskDocument, before: ReturnType<typeof snapshotInputs>) {
+  try {
+    await recordChangesUnsafe(req, task, before);
+  } catch (err) {
+    // History must never fail the change itself.
+    logger.error('Failed to record task changes:', err instanceof Error ? err.message : err);
+  }
+}
+
+async function recordChangesUnsafe(req: Request, task: TaskDocument, before: ReturnType<typeof snapshotInputs>) {
   const afterAssignee = refId(task.assignee);
   const names = before.assigneeId !== afterAssignee ? await namesOf(before.assigneeId, afterAssignee) : new Map<string, string>();
   const name = (id: string | null) => (id ? (names.get(id) ?? 'a former member') : null);
@@ -317,9 +328,9 @@ export async function createTask(req: Request, res: Response) {
   });
 
   if (task.assignee) await notify({ type: 'task_assigned', recipients: [task.assignee], ...taskNotice(req, task) });
+  await recordActivity([{ organization: task.organization, project: task.project, task: task._id, actor: req.user!, type: 'created' }], socketIdFrom(req));
   await respondWithTask(res, req, task, 201);
   broadcastTask(req, task, 'task:created');
-  await recordActivity([{ organization: task.organization, project: task.project, task: task._id, actor: req.user!, type: 'created' }], socketIdFrom(req));
 }
 
 /** GET /tasks/:taskId: the task and all its comments, oldest first. */
@@ -387,9 +398,10 @@ export async function updateTask(req: Request, res: Response) {
     const notice = taskNotice(req, task);
     await notify({ type: 'task_status_changed', recipients: [assignee], ...notice, data: { ...notice.data, status: task.status } });
   }
+  // Before answering: the client reloads the open task as soon as it has the answer.
+  await recordChanges(req, task, before);
   await respondWithTask(res, req, task);
   broadcastTask(req, task, 'task:updated', renumbered);
-  await recordChanges(req, task, before);
 }
 
 /** POST /tasks/:taskId/move: like a PATCH drag, but the server works out the position from the neighbours. */
@@ -418,9 +430,10 @@ export async function moveTask(req: Request, res: Response) {
     const notice = taskNotice(req, task);
     await notify({ type: 'task_status_changed', recipients: [assignee], ...notice, data: { ...notice.data, status: task.status } });
   }
+  // Before answering: the client reloads the open task as soon as it has the answer.
+  await recordChanges(req, task, before);
   await respondWithTask(res, req, task);
   broadcastTask(req, task, 'task:updated', renumbered);
-  await recordChanges(req, task, before);
 }
 
 /** DELETE /tasks/:taskId (its creator or a manager). Its number is not reused. */
