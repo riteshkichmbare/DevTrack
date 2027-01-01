@@ -21,6 +21,9 @@ type Props = {
 export function BoardColumn({ orgId, projectId, status, tasks, readOnly, quickAddOpen, onQuickAddChange, onOpenTask }: Props) {
   const { setNodeRef, isOver } = useDroppable({ id: status, data: { type: 'column' }, disabled: readOnly });
   const headingId = `column-${status}`;
+  // Shown only once some task in the column has an estimate.
+  const estimated = tasks.some((t) => t.points != null);
+  const points = tasks.reduce((n, t) => n + (t.points ?? 0), 0);
 
   return (
     <section
@@ -38,6 +41,11 @@ export function BoardColumn({ orgId, projectId, status, tasks, readOnly, quickAd
           {tasks.length}
           <span className="sr-only"> tasks</span>
         </span>
+        {estimated && (
+          <span className="text-[0.7rem] font-normal text-muted-foreground tabular-nums">
+            {points} pts<span className="sr-only"> (points)</span>
+          </span>
+        )}
       </h2>
 
       <SortableContext items={tasks.map((t) => t.id)} strategy={verticalListSortingStrategy}>

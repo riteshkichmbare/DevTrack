@@ -43,6 +43,11 @@ export const PRIORITY_LABELS: Record<TaskPriority, string> = {
   urgent: 'Urgent',
 };
 
+/** "1 point", "5 points". */
+export function pointsLabel(points: number): string {
+  return `${points} ${points === 1 ? 'point' : 'points'}`;
+}
+
 /** Soft pill colours: calm for low, warmer as it gets more pressing. */
 /** Today as "YYYY-MM-DD" in the user's own time zone (due dates are calendar days). */
 export function todayString(now = new Date()): string {

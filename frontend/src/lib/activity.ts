@@ -1,3 +1,4 @@
+import { pointsLabel } from '@/lib/tasks';
 import type { TaskActivity } from '@/types/task';
 
 const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
@@ -30,6 +31,9 @@ export function activitySentence(a: TaskActivity): string {
       return `${a.to} was merged`;
     case 'checklist_done':
       return `completed ${quoted(a.to)}`;
+    case 'points':
+      if (!a.to) return 'cleared the estimate';
+      return a.from ? `changed the estimate from ${a.from} to ${pointsLabel(Number(a.to))}` : `set the estimate to ${pointsLabel(Number(a.to))}`;
   }
 }
 

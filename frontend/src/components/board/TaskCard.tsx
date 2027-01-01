@@ -5,7 +5,7 @@ import { CalendarDays, ListChecks, MessageSquare } from 'lucide-react';
 import { PersonAvatar } from '@/components/PersonAvatar';
 import { cn } from '@/lib/utils';
 import { solidTone } from '@/lib/colors';
-import { formatDueDate, isOverdue } from '@/lib/tasks';
+import { formatDueDate, isOverdue, pointsLabel } from '@/lib/tasks';
 import { PriorityIcon } from './PriorityIcon';
 import type { Task } from '@/types/task';
 
@@ -41,6 +41,15 @@ export function TaskCardBody({ task, dragging = false }: { task: Task; dragging?
         <span className="grid size-5 place-items-center rounded border">
           <PriorityIcon priority={task.priority} />
         </span>
+        {task.points != null && (
+          <span
+            className="grid h-5 min-w-5 place-items-center rounded-full bg-foreground/[0.07] px-1.5 font-medium text-foreground/80 tabular-nums"
+            aria-label={pointsLabel(task.points)}
+            title={pointsLabel(task.points)}
+          >
+            {task.points}
+          </span>
+        )}
         {task.labels.slice(0, MAX_LABELS).map((label) => (
           <span key={label} className="flex h-5 max-w-32 items-center gap-1.5 rounded border px-1.5">
             <span className={cn('size-1.5 shrink-0 rounded-full', solidTone(label))} aria-hidden />

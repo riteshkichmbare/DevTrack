@@ -14,11 +14,14 @@ import { PersonAvatar } from '@/components/PersonAvatar';
 import { useAddComment, useDeleteTaskWithUndo, useTask, useUpdateTask } from '@/hooks/useTasks';
 import { undoToast } from '@/lib/undo';
 import { getErrorMessage } from '@/lib/errors';
-import { isOverdue, PRIORITY_LABELS, STATUS_DOT, STATUS_LABELS, timeAgo } from '@/lib/tasks';
+import { isOverdue, pointsLabel, PRIORITY_LABELS, STATUS_DOT, STATUS_LABELS, timeAgo } from '@/lib/tasks';
 import { cn } from '@/lib/utils';
 import { ApiRequestError } from '@/services/api';
 import type { ProjectPerson } from '@/types/project';
-import { TASK_PRIORITIES, TASK_STATUSES, type Task, type TaskActivity, type UpdateTaskInput } from '@/types/task';
+import { TASK_POINTS, TASK_PRIORITIES, TASK_STATUSES, type Task, type TaskActivity, type TaskPoints, type UpdateTaskInput } from '@/types/task';
+
+/** The Select's value for "not estimated" (a Select item can't have an empty value). */
+const NO_ESTIMATE = 'none';
 import { AssigneePicker } from './AssigneePicker';
 import { ActivityLine } from './ActivityLine';
 import { TaskChecklist } from './TaskChecklist';
@@ -156,6 +159,25 @@ function TaskDetails({ orgId, projectId, taskId, boardTask, people, readOnly, on
               {TASK_PRIORITIES.map((p) => (
                 <SelectItem key={p} value={p}>
                   {PRIORITY_LABELS[p]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          <Label htmlFor="task-points" className="text-muted-foreground">Estimate</Label>
+          <Select
+            value={task.points ? String(task.points) : NO_ESTIMATE}
+            onValueChange={(value) => save({ points: value === NO_ESTIMATE ? null : (Number(value) as TaskPoints) })}
+            disabled={readOnly}
+          >
+            <SelectTrigger id="task-points" size="sm" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={NO_ESTIMATE}>No estimate</SelectItem>
+              {TASK_POINTS.map((n) => (
+                <SelectItem key={n} value={String(n)}>
+                  {pointsLabel(n)}
                 </SelectItem>
               ))}
             </SelectContent>

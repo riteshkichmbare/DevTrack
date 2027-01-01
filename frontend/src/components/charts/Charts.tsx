@@ -458,11 +458,11 @@ export function Gauge({ value, total, caption, color }: { value: number; total: 
 // --- Columns: counts per category ---------------------------------------------------------------
 
 /** Vertical columns with the count on top and the name underneath. */
-export function ColumnChart({ items }: { items: Slice[] }) {
+export function ColumnChart({ items, ariaLabel = 'Tasks by status' }: { items: Slice[]; ariaLabel?: string }) {
   const on = useAppear();
   const max = Math.max(1, ...items.map((i) => i.value));
   return (
-    <div className="flex h-56 items-end gap-2 sm:gap-3" role="list" aria-label="Tasks by status">
+    <div className="flex h-56 items-end gap-2 sm:gap-3" role="list" aria-label={ariaLabel}>
       {items.map((item) => (
         <div key={item.id} role="listitem" className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5">
           <span className="text-sm text-muted-foreground tabular-nums">{formatCount(item.value)}</span>

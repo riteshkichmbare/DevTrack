@@ -69,6 +69,7 @@ function toTask(t: StoredTask, ctx: Context): Task {
     description: t.description,
     status: t.status,
     priority: t.priority,
+    points: null,
     position: t.position,
     assignee: person(ctx.project, t.assigneeId),
     dueDate: t.dueDate,
