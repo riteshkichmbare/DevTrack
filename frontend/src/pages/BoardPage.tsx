@@ -38,6 +38,7 @@ import { useProject } from '@/hooks/useProjects';
 import { useProjectTasks, useUpdateTask } from '@/hooks/useTasks';
 import { hasFilters, matchesFilters, readFilters, withFilter, withoutFilters } from '@/lib/boardFilters';
 import { getErrorMessage } from '@/lib/errors';
+import { toneColor } from '@/lib/colors';
 import { undoToast } from '@/lib/undo';
 import { byPosition, positionBetween, STATUS_LABELS } from '@/lib/tasks';
 import { ApiRequestError } from '@/services/api';
@@ -202,6 +203,7 @@ export function BoardPage() {
   }
 
   const archived = project.status === 'archived';
+  const doneCount = tasks?.filter((t) => t.status === 'completed').length ?? 0;
   const isMember = project.members.some((m) => m.userId === user?.id);
   const canEdit = !archived && (org.role === 'owner' || org.role === 'admin' || isMember);
   const filtered = hasFilters(filters);
@@ -309,20 +311,43 @@ export function BoardPage() {
   const boardTask = openTaskId ? tasksById.get(openTaskId) : undefined;
 
   return (
-    <div className="-m-4 flex h-[calc(100dvh-3.5rem)] flex-col md:-m-8">
-      <div className="flex flex-col gap-4 px-4 pt-5 pb-1 md:px-8 md:pt-7">
+    <div className="-m-4 flex h-[calc(100dvh-3rem)] flex-col sm:-m-6 md:-m-8 md:h-[calc(100dvh-4rem-2px)]">
+      <div className="flex flex-col gap-4 px-4 pt-5 pb-1 sm:px-6 sm:pt-6 md:px-8 md:pt-7">
         <Link
           to={projectPath(orgSlug, project.key)}
-          className="flex w-fit items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground"
+          className="flex w-fit items-center gap-1 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
         >
           <ArrowLeft className="size-4" /> Project overview
         </Link>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
           <div className="flex min-w-0 items-center gap-3">
-            <h1 className="truncate text-[1.45rem] font-semibold">{project.name}</h1>
-            <Badge variant="secondary" className="tabular-nums">
+            <span
+              className="grid size-9 shrink-0 place-items-center rounded-lg text-[0.65rem] font-semibold tracking-wide"
+              style={{
+                background: `color-mix(in oklab, ${toneColor(project.key)} 16%, transparent)`,
+                color: `color-mix(in oklab, ${toneColor(project.key)} 85%, var(--foreground))`,
+                boxShadow: `inset 0 0 0 1px color-mix(in oklab, ${toneColor(project.key)} 25%, transparent)`,
+              }}
+              aria-hidden
+            >
               {project.key}
-            </Badge>
+            </span>
+            <div className="min-w-0">
+              <h1 className="truncate text-[1.4rem] leading-tight font-semibold tracking-[-0.025em] sm:text-[1.6rem]">{project.name}</h1>
+              {tasks && tasks.length > 0 && (
+                <p className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
+                  <span className="h-1 w-16 overflow-hidden rounded-full bg-chart-track" aria-hidden>
+                    <span
+                      className="block h-full rounded-full"
+                      style={{ width: `${Math.round((doneCount / tasks.length) * 100)}%`, background: toneColor(project.key) }}
+                    />
+                  </span>
+                  <span className="tabular-nums">
+                    {doneCount} of {tasks.length} done
+                  </span>
+                </p>
+              )}
+            </div>
           </div>
           {archived && (
             <Badge variant="outline" className="gap-1">
@@ -332,7 +357,7 @@ export function BoardPage() {
           {!archived && !canEdit && (
             <span className="text-sm text-muted-foreground">Only project members can change tasks.</span>
           )}
-          <div className="ml-auto flex items-center gap-4">
+          <div className="flex items-center gap-3 sm:ml-auto">
             <ProjectMembersPopover
               project={project}
               tasks={tasks}
@@ -362,7 +387,7 @@ export function BoardPage() {
       ) : (
         <>
           {noTasksAtAll && (
-            <div className="mx-4 mt-4 md:mx-8 flex flex-wrap items-center gap-3 rounded-2xl border border-dashed bg-card p-4">
+            <div className="mx-4 mt-4 sm:mx-6 md:mx-8 flex flex-wrap items-center gap-3 rounded-2xl border border-dashed bg-card p-4">
               <ListTodo className="size-8 text-muted-foreground" aria-hidden />
               <div className="flex-1">
                 <p className="font-medium">No tasks yet</p>
@@ -374,7 +399,7 @@ export function BoardPage() {
             </div>
           )}
           {nothingMatches && (
-            <div className="mx-4 mt-4 md:mx-8 flex items-center gap-3 rounded-2xl border border-dashed bg-card p-4">
+            <div className="mx-4 mt-4 sm:mx-6 md:mx-8 flex items-center gap-3 rounded-2xl border border-dashed bg-card p-4">
               <SearchX className="size-6 text-muted-foreground" aria-hidden />
               <p className="flex-1 text-sm">No tasks match these filters.</p>
               <Button variant="outline" size="sm" onClick={() => setParams((p) => withoutFilters(p), { replace: true })}>
@@ -398,7 +423,7 @@ export function BoardPage() {
               },
             }}
           >
-            <div className="relative flex min-h-0 flex-1 snap-x gap-4 overflow-x-auto px-4 py-4 md:snap-none md:px-8" aria-label="Task board">
+            <div className="quiet-scroll relative flex min-h-0 flex-1 snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 py-4 sm:gap-4 sm:px-6 md:snap-none md:px-8" aria-label="Task board">
               {TASK_STATUSES.map((status) => (
                 <BoardColumn
                   key={status}

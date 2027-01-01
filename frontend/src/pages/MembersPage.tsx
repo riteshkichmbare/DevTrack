@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Megaphone, Search, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { PageHeader } from '@/components/PageHeader';
+import { PersonAvatar } from '@/components/PersonAvatar';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -17,7 +18,6 @@ import { useAuth } from '@/hooks/useAuth';
 import { useCurrentOrg } from '@/hooks/useCurrentOrg';
 import { useMembers, useRemoveMember, useUpdateMemberRole } from '@/hooks/useMembers';
 import { assignableRoles, canEditMember, canManageMembers, ROLE_LABELS } from '@/lib/permissions';
-import { initials } from '@/lib/initials';
 import { getErrorMessage } from '@/lib/errors';
 import type { Member, OrgRole } from '@/types/organization';
 
@@ -73,27 +73,25 @@ export function MembersPage() {
   };
 
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-[1.45rem] font-semibold">Members</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {members ? `${members.length} ${members.length === 1 ? 'person' : 'people'} in ${org.name}.` : `People in ${org.name}.`}
-          </p>
-        </div>
-        {canManage && (
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => setAnnounceOpen(true)}>
-              <Megaphone />
-              Send announcement
-            </Button>
-            <Button onClick={() => setInviteOpen(true)}>
-              <UserPlus />
-              Invite people
-            </Button>
-          </div>
-        )}
-      </div>
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 sm:gap-8">
+      <PageHeader
+        title="Members"
+        description={members ? `${members.length} ${members.length === 1 ? 'person' : 'people'} in ${org.name}.` : `People in ${org.name}.`}
+        actions={
+          canManage && (
+            <>
+              <Button variant="outline" onClick={() => setAnnounceOpen(true)}>
+                <Megaphone />
+                Send announcement
+              </Button>
+              <Button onClick={() => setInviteOpen(true)}>
+                <UserPlus />
+                Invite people
+              </Button>
+            </>
+          )
+        }
+      />
 
       {members && members.length > SEARCH_FROM && (
         <div className="relative max-w-sm">
@@ -124,8 +122,8 @@ export function MembersPage() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="border-b text-left text-xs text-muted-foreground">
+              <table className="w-full text-sm max-sm:block">
+                <thead className="border-b bg-muted/30 text-left text-xs text-muted-foreground max-sm:hidden">
                   <tr>
                     <th scope="col" className="px-6 py-3 font-medium">Member</th>
                     <th scope="col" className="px-4 py-3 font-medium">Role</th>
@@ -137,18 +135,18 @@ export function MembersPage() {
                     )}
                   </tr>
                 </thead>
-                <tbody className="stagger-in divide-y">
+                <tbody className="stagger-in divide-y max-sm:block">
                   {visible.map((member) => {
                     const isMe = member.userId === user?.id;
                     const editable = canEditMember(myRole, member.role);
                     return (
-                      <tr key={member.userId}>
-                        <td className="px-6 py-3">
+                      <tr
+                        key={member.userId}
+                        className="transition-colors hover:bg-muted/30 max-sm:grid max-sm:grid-cols-[1fr_auto] max-sm:items-center max-sm:gap-x-3 max-sm:gap-y-2.5 max-sm:px-4 max-sm:py-3.5"
+                      >
+                        <td className="px-6 py-3 max-sm:col-span-2 max-sm:p-0">
                           <div className="flex items-center gap-3">
-                            <Avatar>
-                              {member.avatarUrl && <AvatarImage src={member.avatarUrl} alt="" />}
-                              <AvatarFallback>{initials(member.name)}</AvatarFallback>
-                            </Avatar>
+                            <PersonAvatar name={member.name} avatarUrl={member.avatarUrl} />
                             <div className="min-w-0">
                               <p className="flex items-center gap-2 font-medium">
                                 <span className="truncate">{member.name}</span>
@@ -158,7 +156,7 @@ export function MembersPage() {
                             </div>
                           </div>
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-3 max-sm:p-0">
                           {editable ? (
                             <Select
                               value={member.role}
@@ -180,11 +178,11 @@ export function MembersPage() {
                             <Badge variant="secondary">{ROLE_LABELS[member.role]}</Badge>
                           )}
                         </td>
-                        <td className="px-4 py-3 whitespace-nowrap text-muted-foreground">
+                        <td className="px-4 py-3 whitespace-nowrap text-muted-foreground max-sm:hidden">
                           {dateFormat.format(new Date(member.joinedAt))}
                         </td>
                         {canManage && (
-                          <td className="px-6 py-3 text-right">
+                          <td className="px-6 py-3 text-right max-sm:p-0">
                             {editable && !isMe && (
                               <Button variant="ghost" size="sm" onClick={() => setToRemove(member)}>
                                 Remove

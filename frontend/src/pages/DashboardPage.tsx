@@ -13,6 +13,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
+import { PageHeader } from '@/components/PageHeader';
 import { DashboardInsights } from '@/components/charts/DashboardInsights';
 import { useAuth } from '@/hooks/useAuth';
 import { useCurrentOrg } from '@/hooks/useCurrentOrg';
@@ -28,6 +29,8 @@ type CardDef = {
   metric: keyof TaskSummaryCounts;
   label: string;
   icon: LucideIcon;
+  /** The icon chip's tint. */
+  tone: string;
   view: BoardView;
   mine?: boolean;
   /** Shown under the number when it is 0. */
@@ -36,15 +39,23 @@ type CardDef = {
 };
 
 const CARDS: CardDef[] = [
-  { metric: 'open', label: 'Open tasks', icon: ListTodo, view: 'open', emptyText: 'Nothing open right now' },
-  { metric: 'overdue', label: 'Overdue', icon: AlarmClock, view: 'overdue', emptyText: 'Nothing overdue', alert: true },
-  { metric: 'assignedToMe', label: 'Assigned to me', icon: UserRoundCheck, view: 'open', mine: true, emptyText: 'Nothing assigned to you' },
-  { metric: 'completedThisWeek', label: 'Completed this week', icon: CircleCheckBig, view: 'done-week', emptyText: 'Nothing completed yet this week' },
+  { metric: 'open', label: 'Open tasks', icon: ListTodo, tone: 'bg-sky-500/10 text-sky-600 dark:text-sky-400', view: 'open', emptyText: 'Nothing open right now' },
+  { metric: 'overdue', label: 'Overdue', icon: AlarmClock, tone: 'bg-rose-500/10 text-rose-600 dark:text-rose-400', view: 'overdue', emptyText: 'Nothing overdue', alert: true },
+  { metric: 'assignedToMe', label: 'Assigned to me', icon: UserRoundCheck, tone: 'bg-violet-500/10 text-violet-600 dark:text-violet-400', view: 'open', mine: true, emptyText: 'Nothing assigned to you' },
+  { metric: 'completedThisWeek', label: 'Completed this week', icon: CircleCheckBig, tone: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400', view: 'done-week', emptyText: 'Nothing completed yet this week' },
 ];
+
+const todayFormat = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+
+function greeting(hour: number) {
+  if (hour < 5) return 'Working late';
+  if (hour < 12) return 'Good morning';
+  if (hour < 18) return 'Good afternoon';
+  return 'Good evening';
+}
 
 /** Projects listed in a card's drop-down; the rest are one click away on the projects page. */
 const MENU_PROJECTS = 8;
-// The four numbers sit in one strip split by hairlines (gap-px over the border colour), not four cards.
 
 export function DashboardPage() {
   const { user } = useAuth();
@@ -53,13 +64,12 @@ export function DashboardPage() {
   const firstName = user?.name.split(' ')[0];
 
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-[1.45rem] font-semibold">{firstName ? `Hi, ${firstName}` : 'Dashboard'}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Here's what needs your attention{org ? ` in ${org.name}` : ''}.
-        </p>
-      </div>
+    <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 sm:gap-8">
+      <PageHeader
+        eyebrow={<time dateTime={new Date().toISOString().slice(0, 10)}>{todayFormat.format(new Date())}</time>}
+        title={firstName ? `${greeting(new Date().getHours())}, ${firstName}` : 'Dashboard'}
+        description={<>Here's what needs your attention{org ? <> in <span className="text-foreground">{org.name}</span></> : ''}.</>}
+      />
 
       {summary.error ? (
         <Card>
@@ -71,7 +81,7 @@ export function DashboardPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
           {CARDS.map((card) => (
             <SummaryCard key={card.metric} card={card} orgSlug={orgSlug} summary={summary.data} />
           ))}
@@ -111,23 +121,26 @@ function SummaryCard({ card, orgSlug, summary }: { card: CardDef; orgSlug: strin
   const body = (
     <div
       className={cn(
-        'flex h-full flex-col gap-2 bg-card px-4 py-3.5 transition-colors',
-        projects.length > 0 && 'group-hover:bg-[color-mix(in_oklab,var(--foreground)_3%,var(--card))]',
+        'relative flex h-full flex-col gap-4 overflow-hidden rounded-xl border bg-card p-4 shadow-card transition-[border-color,background-color] duration-200 sm:p-5',
+        projects.length > 0 && 'group-hover:border-foreground/15 group-hover:bg-[color-mix(in_oklab,var(--foreground)_2%,var(--card))]',
+        highlight && 'border-rose-500/25 bg-[color-mix(in_oklab,#f43f5e_5%,var(--card))]',
       )}
     >
-      <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-        <Icon className={cn('size-3.5', highlight && 'text-destructive')} aria-hidden />
-        {card.label}
-      </p>
-      <div>
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-sm font-medium text-muted-foreground">{card.label}</p>
+        <span className={cn('grid size-7 shrink-0 place-items-center rounded-md', card.tone)}>
+          <Icon className="size-3.5" aria-hidden />
+        </span>
+      </div>
+      <div className="mt-auto">
         {summary === undefined ? (
-          <Skeleton className="h-8 w-12" />
+          <Skeleton className="h-9 w-14" />
         ) : (
           <>
-            <p className={cn('text-[1.85rem] leading-tight font-semibold tracking-[-0.03em] tabular-nums', highlight && 'text-destructive')}>
+            <p className={cn('text-[2.1rem] leading-none font-semibold tracking-[-0.04em] tabular-nums sm:text-[2.4rem]', highlight && 'text-rose-600 dark:text-rose-400')}>
               <CountUp value={value ?? 0} />
             </p>
-            <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+            <p className="mt-2 flex items-center gap-1 truncate text-xs text-muted-foreground">
               {value === 0
                 ? card.emptyText
                 : projects.length === 1
@@ -146,7 +159,7 @@ function SummaryCard({ card, orgSlug, summary }: { card: CardDef; orgSlug: strin
     return (
       <Link
         to={boardLink(orgSlug, p.key, card.view, card.mine)}
-        className="group outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        className="group rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
         aria-label={`${card.label}: ${value}. Open the ${p.name} board`}
       >
         {body}
@@ -158,7 +171,7 @@ function SummaryCard({ card, orgSlug, summary }: { card: CardDef; orgSlug: strin
     return (
       <DropdownMenu>
         <DropdownMenuTrigger
-          className="group text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+          className="group rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
           aria-label={`${card.label}: ${value}. Choose a project board`}
         >
           {body}

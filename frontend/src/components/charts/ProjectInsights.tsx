@@ -2,6 +2,7 @@ import { ProjectChartsSkeleton } from '@/components/PageSkeletons';
 import { useTaskInsights } from '@/hooks/useTasks';
 import { STATUS_COLOR, STATUS_LABELS } from '@/lib/tasks';
 import { TASK_STATUSES } from '@/types/task';
+import { toneColor } from '@/lib/colors';
 import { BarList, ColumnChart, Gauge } from './Charts';
 import { ChartCard } from './DashboardInsights';
 
@@ -14,7 +15,7 @@ export function ProjectInsights({ orgId, projectId }: { orgId: string; projectId
     return <ProjectChartsSkeleton />;
   }
 
-  const progress = data.projectCompletion[0] ?? { total: 0, completed: 0 };
+  const progress = data.projectCompletion[0] ?? { total: 0, completed: 0, key: '' };
   if (progress.total === 0) return null; // nothing to chart yet; the board invites the first task
 
   const people = [
@@ -25,7 +26,7 @@ export function ProjectInsights({ orgId, projectId }: { orgId: string; projectId
   return (
     <section aria-label="Project charts" className="stagger-in grid gap-4 md:grid-cols-2 xl:grid-cols-[18rem_1fr_18rem]">
       <ChartCard title="Progress" description="Tasks completed so far.">
-        <Gauge value={progress.completed} total={progress.total} caption="tasks done" />
+        <Gauge value={progress.completed} total={progress.total} caption="tasks done" color={progress.key ? toneColor(progress.key) : undefined} />
       </ChartCard>
       <ChartCard title="Tasks by status" description="How the board is spread out." className="md:col-span-2 xl:col-span-1">
         <ColumnChart

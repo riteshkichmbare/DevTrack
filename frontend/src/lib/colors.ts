@@ -18,11 +18,11 @@ const SOLIDS = [
   'bg-sky-500',
   'bg-violet-500',
   'bg-emerald-500',
-  'bg-pink-500',
+  'bg-fuchsia-500',
   'bg-amber-500',
   'bg-teal-500',
   'bg-indigo-500',
-  'bg-orange-500',
+  'bg-rose-500',
 ] as const;
 
 function hash(text: string): number {
@@ -36,3 +36,9 @@ export const labelTone = (label: string) => TONES[hash(label) % TONES.length];
 
 /** A solid colour for a person's initials or a project's dot. */
 export const solidTone = (seed: string) => SOLIDS[hash(seed) % SOLIDS.length];
+
+/** The same colours as SOLIDS, as values for charts and inline styles (keep the order in step). */
+const SOLID_HEX = ['#0ea5e9', '#8b5cf6', '#10b981', '#d946ef', '#f59e0b', '#14b8a6', '#6366f1', '#f43f5e'] as const;
+
+/** A project's colour as a CSS value: the colour of its dot, for rings, bars and accents. */
+export const toneColor = (seed: string) => SOLID_HEX[hash(seed) % SOLID_HEX.length];

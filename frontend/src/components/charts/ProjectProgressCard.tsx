@@ -8,6 +8,7 @@ import { useCurrentOrg } from '@/hooks/useCurrentOrg';
 import { formatCount } from '@/lib/format';
 import { projectPath } from '@/lib/paths';
 import { cn } from '@/lib/utils';
+import { toneColor } from '@/lib/colors';
 import type { TaskInsights } from '@/types/task';
 import { Gauge, RadialRings } from './Charts';
 import { percent } from './ChartTooltip';
@@ -64,7 +65,7 @@ export function ProjectProgressCard({ orgId, projects }: { orgId: string; projec
   const rings = [...withTasks]
     .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name))
     .slice(0, MAX_RINGS)
-    .map((p) => ({ id: p.projectId, label: p.name, short: p.key, done: p.completed, total: p.total }));
+    .map((p) => ({ id: p.projectId, label: p.name, short: p.key, done: p.completed, total: p.total, color: toneColor(p.key) }));
   const byName = [...projects].sort((a, b) => a.name.localeCompare(b.name));
 
   const description = picked
@@ -116,7 +117,7 @@ export function ProjectProgressCard({ orgId, projects }: { orgId: string; projec
         <div className="flex flex-col items-center gap-4">
           {picked.total > 0 ? (
             // key: replay the fill animation when switching projects
-            <Gauge key={picked.projectId} value={picked.completed} total={picked.total} caption="tasks done" />
+            <Gauge key={picked.projectId} value={picked.completed} total={picked.total} caption="tasks done" color={toneColor(picked.key)} />
           ) : (
             <p className="py-8 text-center text-sm text-muted-foreground">{picked.name} has no tasks yet.</p>
           )}

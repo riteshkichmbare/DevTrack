@@ -6,6 +6,7 @@ import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { PageHeader } from '@/components/PageHeader';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -62,17 +63,19 @@ export function OrgSettingsPage() {
   const isSaving = updateMutation.isPending;
 
   return (
-    <div className="stagger-in mx-auto flex max-w-2xl flex-col gap-6">
-      <div>
-        <h1 className="text-[1.45rem] font-semibold">Organization settings</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Details for {org.name}. Your own name, theme and password are in{' '}
-          <Link to="/app/settings/profile" className="font-medium text-primary hover:underline">
-            My profile
-          </Link>
-          .
-        </p>
-      </div>
+    <div className="stagger-in mx-auto flex w-full max-w-3xl flex-col gap-6 sm:gap-8">
+      <PageHeader
+        title="Organization settings"
+        description={
+          <>
+            Details for {org.name}. Your own name, theme and password are in{' '}
+            <Link to="/app/settings/profile" className="font-medium text-primary hover:underline">
+              My profile
+            </Link>
+            .
+          </>
+        }
+      />
 
       <Card>
         <CardHeader>

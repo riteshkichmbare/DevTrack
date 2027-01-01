@@ -35,7 +35,7 @@ export function BoardFilters({ people, labels }: Props) {
     setParams((p) => withFilter(p, key, value === ANY ? null : value), { replace: true });
 
   return (
-    <div className="flex flex-wrap items-center gap-2" role="search" aria-label="Filter tasks">
+    <div className="quiet-scroll -mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0 [&>*]:shrink-0" role="search" aria-label="Filter tasks">
       <div className="relative">
         <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
         <Input
@@ -44,7 +44,7 @@ export function BoardFilters({ people, labels }: Props) {
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search tasks"
           aria-label="Search tasks by title or key"
-          className="h-8 w-52 pl-8"
+          className="h-8 w-44 pl-8 sm:w-52"
         />
       </div>
 

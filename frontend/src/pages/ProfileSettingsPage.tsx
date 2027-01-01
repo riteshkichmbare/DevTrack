@@ -86,7 +86,7 @@ export function ProfileSettingsPage() {
       <ProfileHeader user={user} />
 
       <div className="grid gap-6 md:grid-cols-[13rem_1fr] md:items-start">
-        <nav aria-label="Profile sections" className="flex gap-1 overflow-x-auto md:sticky md:top-20 md:flex-col">
+        <nav aria-label="Profile sections" className="flex gap-1 overflow-x-auto md:sticky md:top-16 md:flex-col">
           {SECTIONS.map(({ id, label, icon: Icon }) => (
             <button
               key={id}

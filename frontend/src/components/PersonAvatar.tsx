@@ -21,9 +21,9 @@ type Props = {
 /** A user's picture, or their initials on a soft tint of their own when they have none. */
 export function PersonAvatar({ name, avatarUrl, size = 'default', className }: Props) {
   return (
-    <Avatar size={size} className={className} title={name}>
+    <Avatar size={size} className={cn('bg-card', className)} title={name}>
       {avatarUrl && <AvatarImage src={avatarUrl} alt="" />}
-      <AvatarFallback className={cn('font-semibold', labelTone(name))}>{initials(name)}</AvatarFallback>
+      <AvatarFallback className={cn('font-semibold group-data-[size=sm]/avatar:text-[0.62rem]', labelTone(name))}>{initials(name)}</AvatarFallback>
     </Avatar>
   );
 }

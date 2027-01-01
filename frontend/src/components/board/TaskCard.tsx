@@ -19,7 +19,7 @@ export function TaskCardBody({ task, dragging = false }: { task: Task; dragging?
   return (
     <div
       className={cn(
-        'flex flex-col gap-2 rounded-lg border bg-card px-3 py-2.5 text-left transition-colors duration-100 hover:border-foreground/15',
+        'flex flex-col gap-2.5 rounded-lg border bg-card px-3 py-3 text-left shadow-card transition-[border-color,background-color] duration-150 hover:border-foreground/15 hover:bg-[color-mix(in_oklab,var(--foreground)_2%,var(--card))]',
         dragging && 'border-foreground/20 shadow-2xl shadow-black/40', // no rotation: it skews the measured box and confuses keyboard moves
       )}
     >
@@ -94,7 +94,7 @@ export function SortableTaskCard({ task, disabled, onOpen }: Props) {
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       className={cn(
-        'cursor-pointer touch-manipulation rounded-2xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+        'cursor-pointer touch-manipulation rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring',
         !disabled && 'active:cursor-grabbing',
         isDragging && 'opacity-40',
       )}
