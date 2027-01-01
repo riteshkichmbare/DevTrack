@@ -107,11 +107,27 @@ export async function reorderChecklist(req: Request, res: Response) {
   if (!exact) throw ApiError.badRequest('Send every checklist item exactly once');
 
   const ids = itemIds.map((id) => new Types.ObjectId(id));
+  if (ids.length === 0) return answer(req, res, current);
   const updated = await TaskModel.findOneAndUpdate(
-    // Unchanged since we read it: nobody added or removed an item meanwhile.
+    // Same items as when we read it: nobody added or removed one meanwhile.
     { _id: current._id, checklist: { $size: ids.length }, 'checklist._id': { $all: ids } },
-    { $set: { checklist: itemIds.map((id) => byId.get(id)!.toObject()) } },
-    { returnDocument: 'after' },
+    // Rebuild the order from the items as they are now, so a tick or edit that landed in the
+    // meantime is kept rather than overwritten with what we read.
+    [
+      {
+        $set: {
+          checklist: {
+            $map: {
+              input: ids,
+              as: 'id',
+              in: { $first: { $filter: { input: '$checklist', cond: { $eq: ['$$this._id', '$$id'] } } } },
+            },
+          },
+          updatedAt: '$$NOW',
+        },
+      },
+    ],
+    { returnDocument: 'after', updatePipeline: true, timestamps: false },
   );
   if (!updated) throw ApiError.conflict('The checklist changed, try again');
   await answer(req, res, updated);

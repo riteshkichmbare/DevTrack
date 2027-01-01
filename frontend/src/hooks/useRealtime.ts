@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { disconnectSocket, getSocket } from '@/lib/realtime';
 import { NOTIFICATIONS_QUERY_KEY } from '@/hooks/useNotifications';
-import { isOlderTask, projectTasksQueryKey, taskQueryKey } from '@/hooks/useTasks';
+import { isOlderTask, isTaskMutation, projectTasksQueryKey, taskQueryKey } from '@/hooks/useTasks';
 import type { Task, TaskDetail } from '@/types/task';
 
 type PublicTask = Omit<Task, 'canDelete'>;
@@ -45,7 +45,7 @@ function applyTaskUpdate(queryClient: QueryClient, listKey: readonly unknown[], 
   // Our own change to this task is on its way: its response is newer and will include this one.
   // Applying the event now would briefly move the card back (e.g. to its old column).
   const mineInFlight = queryClient.isMutating({
-    predicate: (m) => (m.state.variables as { taskId?: string } | undefined)?.taskId === task.id,
+    predicate: (m) => isTaskMutation(m, task.id),
   });
   if (mineInFlight > 0) return;
   queryClient.setQueryData<Task[]>(listKey, (old) =>
@@ -95,7 +95,11 @@ export function useLiveProject(orgId: string | undefined, cacheProjectId: string
       queryClient.removeQueries({ queryKey: detailKey(p.taskId), exact: true });
     };
     const onComment = (p: { projectId: string; taskId: string }) => {
-      if (mine(p)) void queryClient.invalidateQueries({ queryKey: detailKey(p.taskId), exact: true });
+      if (!mine(p)) return;
+      // Our own change to this task is saving: reloading now would briefly undo it on screen.
+      // Its success reloads the task anyway.
+      if (queryClient.isMutating({ predicate: (m) => isTaskMutation(m, p.taskId) }) > 0) return;
+      void queryClient.invalidateQueries({ queryKey: detailKey(p.taskId), exact: true });
     };
     const onGithub = (p: { projectId: string; taskIds: string[] }) => {
       if (!mine(p)) return;

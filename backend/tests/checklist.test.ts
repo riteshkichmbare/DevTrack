@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type request from 'supertest';
 import { Types } from 'mongoose';
 import { createApp } from '../src/app.js';
@@ -116,6 +116,33 @@ describe('checklists', () => {
       await t.dev.agent.put(`${t.url}/order`).send({ itemIds }).expect(400);
     }
     expect((await TaskModel.findById(t.task.id))!.checklist.map((i) => i.text)).toEqual(['C', 'A', 'B']);
+  });
+
+  it("a reorder keeps a teammate's tick that lands while it is saving", async () => {
+    const t = await team();
+    await add(t.dev.agent, t.url, 'A');
+    const [a, b] = await add(t.dev.agent, t.url, 'B');
+    // Alice ticks A just after the reorder has read the checklist and before it writes.
+    const realFindOne = TaskModel.findOne.bind(TaskModel);
+    const spy = vi.spyOn(TaskModel, 'findOne').mockImplementation(((...args: Parameters<typeof realFindOne>) => {
+      const query = realFindOne(...args);
+      const realSelect = query.select.bind(query);
+      query.select = ((fields: string) => {
+        if (fields !== 'checklist') return realSelect(fields);
+        return realSelect(fields).then(async (doc: unknown) => {
+          await t.alice.agent.patch(`${t.url}/${a!.id}`).send({ done: true }).expect(200);
+          return doc;
+        });
+      }) as never;
+      return query;
+    }) as never);
+    try {
+      await t.dev.agent.put(`${t.url}/order`).send({ itemIds: [b!.id, a!.id] }).expect(200);
+    } finally {
+      spy.mockRestore();
+    }
+    const saved = (await TaskModel.findById(t.task.id))!.checklist;
+    expect(saved.map((i) => [i.text, i.done])).toEqual([['B', false], ['A', true]]);
   });
 
   it('an item id from another task is 404', async () => {
