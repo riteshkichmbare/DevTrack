@@ -1,7 +1,9 @@
 import type { Request, Response } from 'express';
 import { CommentModel, type CommentDocument } from '../models/comment.model.js';
-import { TaskModel } from '../models/task.model.js';
+import { TaskModel, type TaskDocument } from '../models/task.model.js';
+import { UserModel } from '../models/user.model.js';
 import { ApiError } from '../utils/ApiError.js';
+import { mentionedIds, mentionsToText, normalizeMentions } from '../utils/mentions.js';
 import { notify, taskKey, taskLink } from '../utils/notify.js';
 import { emitToProject, socketIdFrom } from '../realtime/io.js';
 import { sendSuccess } from '../utils/apiResponse.js';
@@ -50,6 +52,46 @@ async function findComment(req: Request, res: Response): Promise<CommentDocument
   return comment;
 }
 
+const COMMENT_MAX = 5000;
+
+/**
+ * The body with mentions checked against the project's members (see utils/mentions.ts), and who is
+ * mentioned. Too long once real names are filled in: 400.
+ */
+async function withMentions(req: Request, body: string) {
+  const memberIds = req.project!.members.map((m) => m.user);
+  const users = mentionedIds(body).length ? await UserModel.find({ _id: { $in: memberIds } }).select('name') : [];
+  const result = normalizeMentions(body, new Map(users.map((u) => [String(u._id), u.name])));
+  if (result.body.length > COMMENT_MAX) throw ApiError.badRequest('The comment is too long');
+  return result;
+}
+
+const excerptOf = (body: string) => {
+  const text = mentionsToText(body);
+  return text.length > 200 ? `${text.slice(0, 197)}...` : text;
+};
+
+/** Notifies `userIds` that they were mentioned in a comment on the request's task. */
+async function notifyMentioned(req: Request, task: TaskDocument, userIds: string[], body: string) {
+  const project = req.project!;
+  await notify({
+    type: 'mentioned',
+    recipients: userIds,
+    actor: req.user!,
+    organization: task.organization,
+    task: task._id,
+    project: project._id,
+    data: {
+      taskKey: taskKey(project, task),
+      taskTitle: task.title,
+      projectName: project.name,
+      organizationName: req.organization?.name ?? null,
+      excerpt: excerptOf(body),
+    },
+    link: taskLink(task.organization, project._id, task._id),
+  });
+}
+
 /** GET /tasks/:taskId/comments?limit=50&cursor=... (any member), oldest first, in pages. */
 export async function listComments(req: Request, res: Response) {
   const { limit, cursor } = res.locals.validated.query as ListCommentsQuery;
@@ -72,8 +114,8 @@ export async function listComments(req: Request, res: Response) {
 
 /** POST /tasks/:taskId/comments (project members and managers). */
 export async function createComment(req: Request, res: Response) {
-  const { body } = res.locals.validated.body as { body: string };
   const task = req.task!;
+  const { body, userIds } = await withMentions(req, (res.locals.validated.body as { body: string }).body);
 
   const comment = await CommentModel.create({
     organization: task.organization,
@@ -84,11 +126,16 @@ export async function createComment(req: Request, res: Response) {
   });
   await TaskModel.updateOne({ _id: task._id }, { $inc: { commentCount: 1 } });
 
-  // The assignee and the creator hear about it (never the commenter; one notification each).
+  // Mentioned people hear about it as a mention; the assignee and the creator as a comment (never
+  // the commenter; one notification each).
+  await notifyMentioned(req, task, userIds, body);
   const project = req.project!;
+  const mentioned = new Set(userIds);
   await notify({
     type: 'task_commented',
-    recipients: [task.assignee, task.createdBy].map((v) => (v && typeof v === 'object' && '_id' in v ? v._id : v) as never),
+    recipients: [task.assignee, task.createdBy]
+      .map((v) => (v && typeof v === 'object' && '_id' in v ? v._id : v) as never)
+      .filter((id) => id && !mentioned.has(String(id))),
     actor: req.user!,
     organization: task.organization,
     task: task._id,
@@ -98,7 +145,7 @@ export async function createComment(req: Request, res: Response) {
       taskTitle: task.title,
       projectName: project.name,
       organizationName: req.organization?.name ?? null,
-      excerpt: body.length > 200 ? `${body.slice(0, 197)}...` : body,
+      excerpt: excerptOf(body),
     },
     link: taskLink(task.organization, project._id, task._id),
   });
@@ -110,14 +157,17 @@ export async function createComment(req: Request, res: Response) {
 
 /** PATCH /tasks/:taskId/comments/:commentId (its author only). */
 export async function updateComment(req: Request, res: Response) {
-  const { body } = res.locals.validated.body as { body: string };
   const comment = await findComment(req, res);
   if (!isAuthor(comment, req)) throw ApiError.forbidden('Only the author can edit a comment');
+  const { body, userIds } = await withMentions(req, (res.locals.validated.body as { body: string }).body);
 
   if (comment.body !== body) {
+    const before = new Set(mentionedIds(comment.body));
     comment.body = body;
     comment.editedAt = new Date();
     await comment.save();
+    // Only people this edit newly mentions: nobody is told twice about the same comment.
+    await notifyMentioned(req, req.task!, userIds.filter((id) => !before.has(id)), body);
     broadcastComment(req, 'comment:updated', comment);
   }
   await comment.populate({ path: 'author', select: PUBLIC_USER_FIELDS });

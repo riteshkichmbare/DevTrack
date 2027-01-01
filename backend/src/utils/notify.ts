@@ -23,6 +23,7 @@ const EMAIL_PREFERENCE_FOR: Record<NotificationType, EmailPreference | null> = {
   invited_to_org: null,
   added_to_project: 'projectAdded',
   announcement: 'announcements',
+  mentioned: null, // in-app only for now
 };
 
 export const STATUS_LABELS: Record<TaskStatus, string> = {
@@ -66,6 +67,8 @@ export function notificationMessage(type: NotificationType, data: NotificationDa
       return `${who} invited you to join ${data.organizationName}. Open the invitation email to accept it.`;
     case 'added_to_project':
       return `${who} added you to the project ${data.projectName}`;
+    case 'mentioned':
+      return `${who} mentioned you on ${task}`;
     case 'announcement':
       return `${who} announced to ${data.projectName ?? data.organizationName}: ${data.subject}`;
   }
