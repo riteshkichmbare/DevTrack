@@ -5,6 +5,8 @@ import { boardPath, orgPath } from '@/lib/paths';
 import { Archive, ArrowLeft, Crown, FolderKanban, FolderX, Megaphone } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { PageHeader } from '@/components/PageHeader';
+import { toneColor } from '@/lib/colors';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { FormError } from '@/components/FormError';
 import { ProjectDetailSkeleton } from '@/components/PageSkeletons';
@@ -18,6 +20,7 @@ import { useProject } from '@/hooks/useProjects';
 import { getErrorMessage } from '@/lib/errors';
 import { canDeleteProject } from '@/lib/permissions';
 import { ApiRequestError } from '@/services/api';
+import { useLiveProject } from '@/hooks/useRealtime';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 
@@ -25,6 +28,7 @@ export function ProjectDetailPage() {
   const { org, orgId, orgSlug } = useCurrentOrg();
   const projectId = useProjectIdParam();
   const { data: project, isLoading, error } = useProject(orgId!, projectId);
+  useLiveProject(orgId, projectId, project?.id);
   const [announceOpen, setAnnounceOpen] = useState(false);
   const backLink = orgPath(orgSlug, 'projects');
 
@@ -54,25 +58,34 @@ export function ProjectDetailPage() {
   const archived = project.status === 'archived';
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-6">
-      <Link to={backLink} className="flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-4" /> Projects
-      </Link>
-
-      <div className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="secondary" className="font-mono">
-            {project.key}
-          </Badge>
-          {archived && (
-            <Badge variant="outline" className="gap-1">
-              <Archive className="size-3" /> Archived
-            </Badge>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-[1.45rem] font-semibold">{project.name}</h1>
-          <div className="flex flex-wrap gap-2">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 sm:gap-8">
+      <PageHeader
+        eyebrow={
+          <>
+            <Link to={backLink} className="flex items-center gap-1 transition-colors hover:text-foreground">
+              <ArrowLeft className="size-4" /> Projects
+            </Link>
+            <span aria-hidden className="text-border">/</span>
+            <span
+              className="rounded-[5px] px-1.5 py-0.5 text-[0.7rem] font-semibold tracking-wide"
+              style={{
+                background: `color-mix(in oklab, ${toneColor(project.key)} 16%, transparent)`,
+                color: `color-mix(in oklab, ${toneColor(project.key)} 85%, var(--foreground))`,
+              }}
+            >
+              {project.key}
+            </span>
+            {archived && (
+              <Badge variant="outline" className="gap-1">
+                <Archive className="size-3" /> Archived
+              </Badge>
+            )}
+          </>
+        }
+        title={project.name}
+        description={project.description ? <span className="whitespace-pre-line">{project.description}</span> : undefined}
+        actions={
+          <>
             {project.canManage && !archived && (
               <Button variant="outline" onClick={() => setAnnounceOpen(true)}>
                 <Megaphone />
@@ -85,10 +98,9 @@ export function ProjectDetailPage() {
                 Open board
               </Link>
             </Button>
-          </div>
-        </div>
-        {project.description && <p className="max-w-3xl whitespace-pre-line text-muted-foreground">{project.description}</p>}
-      </div>
+          </>
+        }
+      />
 
       {archived && (
         <div role="status" className="flex items-center gap-2 rounded-lg border bg-muted/60 px-4 py-3 text-sm">

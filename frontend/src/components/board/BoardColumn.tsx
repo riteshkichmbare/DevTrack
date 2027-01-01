@@ -21,27 +21,35 @@ type Props = {
 export function BoardColumn({ orgId, projectId, status, tasks, readOnly, quickAddOpen, onQuickAddChange, onOpenTask }: Props) {
   const { setNodeRef, isOver } = useDroppable({ id: status, data: { type: 'column' }, disabled: readOnly });
   const headingId = `column-${status}`;
+  // Shown only once some task in the column has an estimate.
+  const estimated = tasks.some((t) => t.points != null);
+  const points = tasks.reduce((n, t) => n + (t.points ?? 0), 0);
 
   return (
     <section
       aria-labelledby={headingId}
       className={cn(
         // relative: keeps the screen-reader-only text inside (otherwise it widens the whole page)
-        'relative flex max-h-full w-[min(19rem,calc(100vw-3rem))] shrink-0 snap-start flex-col rounded-xl bg-column transition-colors',
-        isOver && 'bg-primary-soft ring-1 ring-primary/40',
+        'relative flex max-h-full w-[calc(100vw-3.5rem)] shrink-0 snap-start flex-col rounded-xl border border-border/60 bg-column transition-colors sm:w-[19rem]',
+        isOver && 'border-primary/40 bg-primary-soft',
       )}
     >
-      <h2 id={headingId} className="flex items-center gap-2 px-3 pt-3 pb-2 text-sm font-medium">
+      <h2 id={headingId} className="flex items-center gap-2 px-3 pt-3 pb-2.5 text-sm font-medium">
         <span className={cn('size-2 rounded-full', STATUS_DOT[status])} aria-hidden />
         {STATUS_LABELS[status]}
-        <span className="text-xs font-normal text-muted-foreground tabular-nums">
+        <span className="ml-auto rounded-full bg-foreground/[0.06] px-1.5 py-px text-[0.7rem] font-medium text-muted-foreground tabular-nums">
           {tasks.length}
           <span className="sr-only"> tasks</span>
         </span>
+        {estimated && (
+          <span className="text-[0.7rem] font-normal text-muted-foreground tabular-nums">
+            {points} pts<span className="sr-only"> (points)</span>
+          </span>
+        )}
       </h2>
 
       <SortableContext items={tasks.map((t) => t.id)} strategy={verticalListSortingStrategy}>
-        <div ref={setNodeRef} className="flex min-h-16 flex-1 flex-col gap-1.5 overflow-y-auto px-1.5 pb-1.5">
+        <div ref={setNodeRef} className="quiet-scroll flex min-h-16 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
           {tasks.map((task) => (
             <SortableTaskCard key={task.id} task={task} disabled={readOnly} onOpen={onOpenTask} />
           ))}
@@ -54,7 +62,7 @@ export function BoardColumn({ orgId, projectId, status, tasks, readOnly, quickAd
       </SortableContext>
 
       {!readOnly && (
-        <div className="px-1.5 pb-1.5">
+        <div className="px-2 pb-2">
           <QuickAddTask
             orgId={orgId}
             projectId={projectId}

@@ -5,7 +5,20 @@ export const TASK_STATUSES = ['backlog', 'todo', 'in_progress', 'in_review', 'co
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 
 export const TASK_PRIORITIES = ['low', 'medium', 'high', 'urgent'] as const;
+/** Story points: the estimate scale (empty = not estimated). */
+export const TASK_POINTS = [1, 2, 3, 5, 8, 13] as const;
+export type TaskPoints = (typeof TASK_POINTS)[number];
 export type TaskPriority = (typeof TASK_PRIORITIES)[number];
+
+export const CHECKLIST_MAX_ITEMS = 50;
+
+/** One checklist item inside a task. The checklist's order is the array order. */
+const checklistItemSchema = new Schema({
+  text: { type: String, required: true, trim: true, minlength: 1, maxlength: 300 },
+  done: { type: Boolean, default: false },
+  doneBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+  doneAt: { type: Date, default: null },
+});
 
 const taskSchema = new Schema(
   {
@@ -28,8 +41,11 @@ const taskSchema = new Schema(
     position: { type: Number, required: true },
     // For the dashboard and Month 3 rules ("completed but no merged PR", "stuck in review for 4 days").
     completedAt: { type: Date, default: null },
+    points: { type: Number, enum: [...TASK_POINTS, null], default: null },
     statusChangedAt: { type: Date, default: () => new Date() },
     commentCount: { type: Number, default: 0, min: 0 },
+    // Break the task down (at most CHECKLIST_MAX_ITEMS, enforced by the checklist endpoints).
+    checklist: { type: [checklistItemSchema], default: [] },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   },
   { timestamps: true },

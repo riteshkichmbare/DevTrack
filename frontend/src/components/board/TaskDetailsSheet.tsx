@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { CalendarDays, Check, Loader2, Pencil, Trash2, UserRound, X } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { CalendarDays, Check, Gauge, Loader2, Pencil, Trash2, UserRound, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -14,12 +14,20 @@ import { PersonAvatar } from '@/components/PersonAvatar';
 import { useAddComment, useDeleteTaskWithUndo, useTask, useUpdateTask } from '@/hooks/useTasks';
 import { undoToast } from '@/lib/undo';
 import { getErrorMessage } from '@/lib/errors';
-import { isOverdue, PRIORITY_LABELS, STATUS_DOT, STATUS_LABELS, timeAgo } from '@/lib/tasks';
+import { isOverdue, pointsLabel, PRIORITY_LABELS, STATUS_DOT, STATUS_LABELS, timeAgo } from '@/lib/tasks';
 import { cn } from '@/lib/utils';
 import { ApiRequestError } from '@/services/api';
 import type { ProjectPerson } from '@/types/project';
-import { TASK_PRIORITIES, TASK_STATUSES, type Task, type UpdateTaskInput } from '@/types/task';
+import { TASK_POINTS, TASK_PRIORITIES, TASK_STATUSES, type Task, type TaskActivity, type TaskPoints, type UpdateTaskInput } from '@/types/task';
+
+/** The Select's value for "not estimated" (a Select item can't have an empty value). */
+const NO_ESTIMATE = 'none';
 import { AssigneePicker } from './AssigneePicker';
+import { ActivityLine } from './ActivityLine';
+import { TaskChecklist } from './TaskChecklist';
+import { CommentBody } from './CommentBody';
+import { MentionTextarea } from './MentionTextarea';
+import { toStored, type Pick } from '@/lib/mentions';
 import { PriorityIcon } from './PriorityIcon';
 import { solidTone } from '@/lib/colors';
 
@@ -55,6 +63,10 @@ export function TaskDetailsSheet({ orgId, projectId, taskId, boardTask, people, 
         onOpenAutoFocus={(e) => {
           e.preventDefault();
           (e.currentTarget as HTMLElement).focus();
+        }}
+        // A control that uses Escape itself (the @mention list) keeps the pop-up open.
+        onEscapeKeyDown={(e) => {
+          if ((e.target as HTMLElement | null)?.closest?.('[data-keeps-escape="true"]')) e.preventDefault();
         }}
         // Clicking a toast (such as Undo) must not close the pop-up.
         onPointerDownOutside={(e) => {
@@ -203,6 +215,25 @@ function TaskDetails({ orgId, projectId, taskId, boardTask, people, readOnly, on
               </Select>
             </div>
             <div className="flex flex-col gap-1.5">
+              <Label htmlFor="task-points" className="text-xs text-muted-foreground">Estimate</Label>
+              <Select
+                value={task.points ? String(task.points) : NO_ESTIMATE}
+                onValueChange={(value) => save({ points: value === NO_ESTIMATE ? null : (Number(value) as TaskPoints) })}
+              >
+                <SelectTrigger id="task-points" size="sm" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NO_ESTIMATE}>No estimate</SelectItem>
+                  {TASK_POINTS.map((n) => (
+                    <SelectItem key={n} value={String(n)}>
+                      {pointsLabel(n)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex flex-col gap-1.5">
               <Label htmlFor="task-assignee" className="text-xs text-muted-foreground">Assignee</Label>
               <AssigneePicker id="task-assignee" people={people} value={task.assignee} onChange={(assigneeId) => save({ assigneeId })} />
             </div>
@@ -225,6 +256,12 @@ function TaskDetails({ orgId, projectId, taskId, boardTask, people, readOnly, on
               <PriorityIcon priority={task.priority} />
               {PRIORITY_LABELS[task.priority]}
             </Chip>
+            {task.points != null && (
+              <Chip>
+                <Gauge className="size-3.5 text-muted-foreground" aria-hidden />
+                {pointsLabel(task.points)}
+              </Chip>
+            )}
             <Chip>
               {task.assignee ? (
                 <>
@@ -257,7 +294,7 @@ function TaskDetails({ orgId, projectId, taskId, boardTask, people, readOnly, on
         {(
           [
             ['overview', 'Overview'],
-            ['comments', `Comments${commentCount !== undefined ? ` (${commentCount})` : ''}`],
+            ['comments', `Activity${commentCount ? ` (${commentCount} ${commentCount === 1 ? 'comment' : 'comments'})` : ''}`],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -293,6 +330,7 @@ function TaskDetails({ orgId, projectId, taskId, boardTask, people, readOnly, on
                 )}
               </section>
             )}
+            <TaskChecklist orgId={orgId} projectId={projectId} taskId={task.id} items={task.checklist ?? []} readOnly={readOnly} />
             <TaskGithubActivity orgId={orgId} taskId={task.id} taskKey={task.key} />
           </>
         ) : (
@@ -304,6 +342,9 @@ function TaskDetails({ orgId, projectId, taskId, boardTask, people, readOnly, on
             loading={detail.isLoading}
             error={detail.error}
             comments={detail.data?.comments}
+            people={people}
+            activity={detail.data?.activity}
+            activityTotal={detail.data?.activityTotal}
           />
         )}
       </div>
@@ -377,10 +418,23 @@ function DueDateField({ dueDate, overdue, readOnly, onSave }: { dueDate: string 
   );
 }
 
+/**
+ * A text box's draft that follows the saved value (a teammate's live edit, or our own save)
+ * only while we haven't typed anything different: unsaved typing is never overwritten.
+ */
+function useSyncedDraft(saved: string) {
+  const [value, setValue] = useState(saved);
+  const lastSaved = useRef(saved);
+  useEffect(() => {
+    setValue((draft) => (draft === lastSaved.current ? saved : draft));
+    lastSaved.current = saved;
+  }, [saved]);
+  return [value, setValue] as const;
+}
+
 /** Title: edit in place, save on Enter or when leaving the field. */
 function TitleField({ title, readOnly, onSave }: { title: string; readOnly: boolean; onSave: (title: string) => void }) {
-  const [value, setValue] = useState(title);
-  useEffect(() => setValue(title), [title]);
+  const [value, setValue] = useSyncedDraft(title);
 
   const commit = () => {
     const next = value.trim();
@@ -411,8 +465,7 @@ function TitleField({ title, readOnly, onSave }: { title: string; readOnly: bool
 }
 
 function DescriptionField({ description, readOnly, onSave }: { description: string; readOnly: boolean; onSave: (d: string) => void }) {
-  const [value, setValue] = useState(description);
-  useEffect(() => setValue(description), [description]);
+  const [value, setValue] = useSyncedDraft(description);
 
   return (
     <div className="flex flex-col gap-2">
@@ -495,18 +548,46 @@ type CommentsProps = {
   loading: boolean;
   error: unknown;
   comments: { id: string; author: ProjectPerson; body: string; createdAt: string }[] | undefined;
+  /** Project members, for @mentions. */
+  people: ProjectPerson[];
+  activity: TaskActivity[] | undefined;
+  activityTotal: number | undefined;
 };
 
-function Comments({ orgId, projectId, taskId, readOnly, loading, error, comments }: CommentsProps) {
+const COMMENTS_ONLY_KEY = 'devtrack-activity-comments-only';
+
+type TimelineItem =
+  | { kind: 'comment'; at: number; comment: NonNullable<CommentsProps['comments']>[number] }
+  | { kind: 'activity'; at: number; entry: TaskActivity };
+
+/** Comments and history in one timeline, oldest first; optionally comments only. */
+function Comments({ orgId, projectId, taskId, readOnly, loading, error, comments, people, activity, activityTotal }: CommentsProps) {
   const addComment = useAddComment(orgId, projectId, taskId);
   const [body, setBody] = useState('');
+  /** Who the @Names in the box point to, in the order they were picked from the list. */
+  const picked = useRef<Pick[]>([]);
+  const [commentsOnly, setCommentsOnly] = useState(() => localStorage.getItem(COMMENTS_ONLY_KEY) === '1');
+  const toggleCommentsOnly = () => {
+    setCommentsOnly((on) => {
+      localStorage.setItem(COMMENTS_ONLY_KEY, on ? '0' : '1');
+      return !on;
+    });
+  };
+
+  const history = activity ?? [];
+  const items: TimelineItem[] = [
+    ...(comments ?? []).map((c) => ({ kind: 'comment' as const, at: new Date(c.createdAt).getTime(), comment: c })),
+    ...(commentsOnly ? [] : history.map((a) => ({ kind: 'activity' as const, at: new Date(a.createdAt).getTime(), entry: a }))),
+  ].sort((a, b) => a.at - b.at);
+  const hiddenHistory = !commentsOnly && activityTotal !== undefined && activityTotal > history.length;
 
   const submit = async () => {
     const text = body.trim();
     if (!text) return;
     try {
-      await addComment.mutateAsync(text);
+      await addComment.mutateAsync(toStored(text, picked.current));
       setBody('');
+      picked.current = [];
     } catch (err) {
       toast.error(getErrorMessage(err));
     }
@@ -514,17 +595,30 @@ function Comments({ orgId, projectId, taskId, readOnly, loading, error, comments
 
   return (
     <section aria-labelledby="task-comments-heading" className="flex flex-col gap-3">
-      <h3 id="task-comments-heading" className="text-sm font-medium">
-        Comments{comments ? ` (${comments.length})` : ''}
-      </h3>
+      <div className="flex items-center justify-between gap-3">
+        <h3 id="task-comments-heading" className="text-sm font-medium">
+          Activity
+          {comments?.length ? <span className="ml-1.5 font-normal text-muted-foreground">{comments.length} {comments.length === 1 ? "comment" : "comments"}</span> : null}
+        </h3>
+        <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground select-none">
+          <input type="checkbox" checked={commentsOnly} onChange={toggleCommentsOnly} className="size-3.5 accent-[var(--primary)]" />
+          Comments only
+        </label>
+      </div>
 
       {loading ? (
         <Skeleton className="h-14 w-full" />
       ) : error ? (
         <FormError message={getErrorMessage(error)} />
-      ) : comments?.length ? (
+      ) : items.length ? (
         <ol className="flex flex-col gap-4">
-          {comments.map((c) => (
+          {hiddenHistory && (
+            <li className="text-xs text-muted-foreground">Showing the latest {history.length} changes.</li>
+          )}
+          {items.map((item) => {
+            if (item.kind === 'activity') return <ActivityLine key={`a-${item.entry.id}`} entry={item.entry} />;
+            const c = item.comment;
+            return (
             <li key={c.id} className="flex gap-3">
               <PersonAvatar name={c.author.name} avatarUrl={c.author.avatarUrl} size="sm" className="mt-0.5" />
               <div className="min-w-0 flex-1">
@@ -534,27 +628,28 @@ function Comments({ orgId, projectId, taskId, readOnly, loading, error, comments
                     {timeAgo(c.createdAt)}
                   </time>
                 </p>
-                <p className="mt-0.5 text-sm whitespace-pre-line break-words">{c.body}</p>
+                <CommentBody body={c.body} />
               </div>
             </li>
-          ))}
+            );
+          })}
         </ol>
       ) : (
-        <p className="text-sm text-muted-foreground">No comments yet.</p>
+        <p className="text-sm text-muted-foreground">{commentsOnly ? 'No comments yet.' : 'Nothing here yet.'}</p>
       )}
 
       {!readOnly && (
         <div className="flex flex-col gap-2">
-          <Textarea
+          <MentionTextarea
             rows={3}
             maxLength={5000}
             value={body}
-            placeholder="Write a comment…"
+            placeholder="Write a comment… Type @ to mention someone"
             aria-label="Write a comment"
-            onChange={(e) => setBody(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void submit();
-            }}
+            people={people}
+            onChange={setBody}
+            onPick={(person) => picked.current.push({ name: person.name, userId: person.userId })}
+            onSubmit={() => void submit()}
           />
           <div className="flex items-center justify-between">
             <span className="text-[11px] text-muted-foreground">Ctrl + Enter to send</span>

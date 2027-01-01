@@ -9,6 +9,7 @@ import { TaskModel } from '../models/task.model.js';
 import { TaskLinkModel } from '../models/taskLink.model.js';
 import { notify, taskKey, taskLink } from './notify.js';
 import { linkMentionedTasks } from './taskKeys.js';
+import { recordActivity } from './activity.js';
 
 /**
  * What DevTrack does with each GitHub webhook event. Called by the webhook controller after the
@@ -228,10 +229,11 @@ async function onPush(payload: unknown): Promise<EventResult> {
     { ordered: false },
   );
 
-  const stored = await CommitModel.find({ repository: repository._id, sha: { $in: push.commits.map((c) => c.id) } }).select('_id message');
+  const stored = await CommitModel.find({ repository: repository._id, sha: { $in: push.commits.map((c) => c.id) } }).select('_id message sha');
   const linked = new Set<string>();
   for (const commit of stored) {
-    for (const key of await linkMentionedTasks(organization, 'commit', commit._id, [commit.message])) linked.add(key);
+    const label = `commit ${commit.sha.slice(0, 7)}`;
+    for (const key of await linkMentionedTasks(organization, 'commit', commit._id, [commit.message], label)) linked.add(key);
   }
   return { status: 'processed', details: { commits: stored.length, linkedTasks: [...linked] } };
 }
@@ -307,6 +309,14 @@ async function notifyLinkedTasks(pr: PullRequestDocument, type: 'pr_merged' | 'p
   }
 }
 
+/** "PR #12 Fix navbar was merged" in the history of every task it is linked to. */
+async function recordMerged(pr: PullRequestDocument) {
+  const links = await TaskLinkModel.find({ organization: pr.organization, kind: 'pull_request', target: pr._id }).select('task project');
+  await recordActivity(
+    links.map((l) => ({ organization: pr.organization!, project: l.project, task: l.task, actor: null, type: 'pr_merged' as const, to: `PR #${pr.number} ${pr.title}` })),
+  );
+}
+
 async function onPullRequest(payload: unknown): Promise<EventResult> {
   const { action, pull_request: pr } = pullRequestEventSchema.parse(payload);
   const context = await resolveContext(payload);
@@ -317,9 +327,12 @@ async function onPullRequest(payload: unknown): Promise<EventResult> {
     saved.title,
     saved.body,
     saved.headRef,
-  ]);
+  ], `PR #${saved.number} ${saved.title}`);
   // Each delivery is handled once (webhook receipts), so a merge notifies once.
-  if (action === 'closed' && pr.merged) await notifyLinkedTasks(saved, 'pr_merged');
+  if (action === 'closed' && pr.merged) {
+    await notifyLinkedTasks(saved, 'pr_merged');
+    await recordMerged(saved);
+  }
   return { status: 'processed', details: { pullRequest: saved.number, linkedTasks } };
 }
 

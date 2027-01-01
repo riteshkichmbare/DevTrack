@@ -13,6 +13,7 @@ import {
   updateTask,
 } from '../controllers/task.controller.js';
 import { getTaskInsights } from '../controllers/insights.controller.js';
+import { addChecklistItem, deleteChecklistItem, reorderChecklist, updateChecklistItem } from '../controllers/checklist.controller.js';
 import { requireActiveProject } from '../middleware/loadProject.js';
 import { loadTask, requireTaskEditor } from '../middleware/loadTask.js';
 import { validate } from '../middleware/validate.js';
@@ -28,6 +29,10 @@ import {
   moveTaskSchema,
   searchTasksQuerySchema,
   updateTaskSchema,
+  checklistAddSchema,
+  checklistOrderSchema,
+  checklistParamsSchema,
+  checklistUpdateSchema,
 } from '../validators/task.validators.js';
 
 /*
@@ -90,5 +95,17 @@ oneTask.delete(
   validate({ params: commentParamsSchema }),
   asyncHandler(deleteComment),
 );
+
+// Checklist: same rules as editing the task.
+const checklistEditor = [requireTaskEditor, requireActiveProject];
+oneTask.post('/checklist', ...checklistEditor, validate({ body: checklistAddSchema }), asyncHandler(addChecklistItem));
+oneTask.put('/checklist/order', ...checklistEditor, validate({ body: checklistOrderSchema }), asyncHandler(reorderChecklist));
+oneTask.patch(
+  '/checklist/:itemId',
+  ...checklistEditor,
+  validate({ params: checklistParamsSchema, body: checklistUpdateSchema }),
+  asyncHandler(updateChecklistItem),
+);
+oneTask.delete('/checklist/:itemId', ...checklistEditor, validate({ params: checklistParamsSchema }), asyncHandler(deleteChecklistItem));
 
 orgTaskRouter.use('/:taskId', oneTask);

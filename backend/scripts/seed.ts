@@ -85,6 +85,10 @@ type TaskSeed = {
   completedDaysAgo?: number;
 };
 
+/** Estimates for the demo: most tasks get story points, a few are left unestimated. */
+const POINTS_CYCLE = [3, 5, 2, null, 8, 1, 3, 13, 5, 2] as const;
+let seeded = 0;
+
 async function createTasks(orgId: string, projectId: string, tasks: TaskSeed[]) {
   const created: { key: string; id: string }[] = [];
   for (const t of tasks) {
@@ -92,6 +96,7 @@ async function createTasks(orgId: string, projectId: string, tasks: TaskSeed[]) 
       title: t.title,
       status: t.status,
       priority: t.priority ?? 'medium',
+      points: POINTS_CYCLE[seeded++ % POINTS_CYCLE.length],
       assigneeId: t.assignee?.id ?? null,
       dueDate: t.due === undefined ? null : day(t.due),
       labels: t.labels ?? [],

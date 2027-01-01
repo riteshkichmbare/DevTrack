@@ -13,7 +13,7 @@ import { ChartTooltip, percent, Swatch, useElementWidth } from './ChartTooltip';
 // --- Radial bars: completion per project ---------------------------------------------------------
 
 /** short: shown on the ring when the label is too long to fit (a project key). */
-export type RingItem = { id: string; label: string; short?: string; done: number; total: number };
+export type RingItem = { id: string; label: string; short?: string; done: number; total: number; color?: string };
 
 const RING_SWEEP = 270; // 100% = three quarters of a circle, leaving the top-left free for labels
 const RING_STROKE = 9;
@@ -69,7 +69,7 @@ export function RadialRings({ items }: { items: RingItem[] }) {
                   cy={c}
                   r={r}
                   fill="none"
-                  stroke="var(--primary)"
+                  stroke={item.color ?? 'var(--primary)'}
                   strokeWidth={RING_STROKE}
                   strokeLinecap="round"
                   pathLength={360}
@@ -417,7 +417,7 @@ export function SegmentedBar({ parts, ariaLabel }: { parts: Slice[]; ariaLabel: 
 // --- Gauge: one share as a half circle ----------------------------------------------------------
 
 /** A half-circle gauge with the percentage in the middle. */
-export function Gauge({ value, total, caption }: { value: number; total: number; caption: string }) {
+export function Gauge({ value, total, caption, color }: { value: number; total: number; caption: string; color?: string }) {
   const on = useAppear();
   const pct = percent(value, total);
   const pctShown = useCountUp(pct);
@@ -436,7 +436,7 @@ export function Gauge({ value, total, caption }: { value: number; total: number;
           <path
             d={d}
             fill="none"
-            stroke="var(--primary)"
+            stroke={color ?? 'var(--primary)'}
             strokeWidth={stroke}
             strokeLinecap="round"
             pathLength={100}
@@ -458,11 +458,11 @@ export function Gauge({ value, total, caption }: { value: number; total: number;
 // --- Columns: counts per category ---------------------------------------------------------------
 
 /** Vertical columns with the count on top and the name underneath. */
-export function ColumnChart({ items }: { items: Slice[] }) {
+export function ColumnChart({ items, ariaLabel = 'Tasks by status' }: { items: Slice[]; ariaLabel?: string }) {
   const on = useAppear();
   const max = Math.max(1, ...items.map((i) => i.value));
   return (
-    <div className="flex h-56 items-end gap-2 sm:gap-3" role="list" aria-label="Tasks by status">
+    <div className="flex h-56 items-end gap-2 sm:gap-3" role="list" aria-label={ariaLabel}>
       {items.map((item) => (
         <div key={item.id} role="listitem" className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5">
           <span className="text-sm text-muted-foreground tabular-nums">{formatCount(item.value)}</span>

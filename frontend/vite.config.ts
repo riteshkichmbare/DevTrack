@@ -11,7 +11,10 @@ export default defineConfig({
   server: {
     port: 5173,
     // In development, /api calls go to the Express server.
-    proxy: { '/api': 'http://localhost:5000' },
+    proxy: {
+      '/api': 'http://localhost:5000',
+      '/socket.io': { target: 'http://localhost:5000', ws: true },
+    },
   },
   // npm start on Railway serves the built site with vite preview. Railway sends traffic for the
   // custom domain (and *.up.railway.app), so any host name is allowed.

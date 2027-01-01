@@ -1,3 +1,4 @@
+import { disconnectUser } from '../realtime/io.js';
 import type { Request, Response } from 'express';
 import type { Types } from 'mongoose';
 import { MembershipModel, hasRoleAtLeast, type MembershipDocument, type Role } from '../models/membership.model.js';
@@ -117,5 +118,6 @@ export async function removeMember(req: Request, res: Response) {
   // Do not reopen an organization they no longer belong to after their next login.
   await UserModel.updateOne({ _id: target.user, lastOrganization: organizationId }, { lastOrganization: null });
 
+  disconnectUser(String(target.user)); // stop their live updates for this organization
   sendSuccess(res, { userId: String(target.user) });
 }

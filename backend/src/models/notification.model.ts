@@ -9,6 +9,7 @@ export const NOTIFICATION_TYPES = [
   'invited_to_org',
   'added_to_project',
   'announcement',
+  'mentioned',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 

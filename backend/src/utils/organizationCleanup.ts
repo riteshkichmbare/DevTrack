@@ -1,5 +1,6 @@
 import type { ClientSession, Types } from 'mongoose';
 import { AnnouncementModel } from '../models/announcement.model.js';
+import { ActivityModel } from '../models/activity.model.js';
 import { CommentModel } from '../models/comment.model.js';
 import { CommitModel } from '../models/commit.model.js';
 import { GithubInstallationModel } from '../models/githubInstallation.model.js';
@@ -25,6 +26,7 @@ type Id = Types.ObjectId | string;
 export async function deleteOrganizationAndContent(organizationId: Id, session?: ClientSession): Promise<void> {
   const filter = { organization: organizationId };
   await CommentModel.deleteMany(filter, { session });
+  await ActivityModel.deleteMany(filter, { session });
   await TaskLinkModel.deleteMany(filter, { session });
   await TaskModel.deleteMany(filter, { session });
   await ProjectModel.deleteMany(filter, { session });

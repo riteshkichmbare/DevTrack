@@ -1,10 +1,10 @@
 import { useCallback } from 'react';
-import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient, type Mutation } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { getErrorMessage } from '@/lib/errors';
 import { UNDO_MS, undoToast } from '@/lib/undo';
 import * as taskService from '@/services/tasks';
-import type { CreateTaskInput, Task, TaskComment, UpdateTaskInput } from '@/types/task';
+import type { ChecklistItem, CreateTaskInput, Task, TaskDetail, UpdateTaskInput } from '@/types/task';
 
 /** Everything task-related lives under ['organizations', orgId, 'tasks'], so switching organizations never mixes data. */
 const tasksRoot = (orgId: string) => ['organizations', orgId, 'tasks'] as const;
@@ -14,7 +14,25 @@ export const taskSummaryQueryKey = (orgId: string) => [...tasksRoot(orgId), 'sum
 export const taskInsightsQueryKey = (orgId: string, projectId?: string) =>
   [...tasksRoot(orgId), 'insights', projectId ?? 'all'] as const;
 
-type TaskDetail = { task: Task; comments: TaskComment[] };
+
+/**
+ * True when `incoming` is an older saved state than `cached`: a slow response or a live event
+ * that arrives after a newer one must not put old data back on screen.
+ */
+export function isOlderTask(incoming: Pick<Task, 'updatedAt'>, cached: Pick<Task, 'updatedAt'> | undefined): boolean {
+  if (!cached) return false;
+  return new Date(incoming.updatedAt).getTime() < new Date(cached.updatedAt).getTime();
+}
+
+/** Marks a mutation as a change to one task (checklist edits carry no `taskId` in their variables). */
+export const taskMutationKey = (taskId: string) => ['task', taskId] as const;
+
+/** True when `m` is a change to task `taskId`: by its key, or by `taskId` in its variables. */
+export function isTaskMutation(m: Mutation<unknown, unknown, unknown, unknown>, taskId: string): boolean {
+  const key = m.options.mutationKey;
+  if (key?.[0] === 'task' && key[1] === taskId) return true;
+  return (m.state.variables as { taskId?: string } | undefined)?.taskId === taskId;
+}
 
 /** All tasks of one project (the board). */
 export function useProjectTasks(orgId: string, projectId: string | undefined) {
@@ -56,9 +74,13 @@ function useTaskCache(orgId: string, projectId: string) {
     listKey,
     putTask(task: Task) {
       queryClient.setQueryData<Task[]>(listKey, (old) =>
-        old?.some((t) => t.id === task.id) ? old.map((t) => (t.id === task.id ? task : t)) : [...(old ?? []), task],
+        old?.some((t) => t.id === task.id)
+          ? old.map((t) => (t.id === task.id && !isOlderTask(task, t) ? task : t))
+          : [...(old ?? []), task],
       );
-      queryClient.setQueryData<TaskDetail>(taskQueryKey(orgId, task.id), (old) => (old ? { ...old, task } : old));
+      queryClient.setQueryData<TaskDetail>(taskQueryKey(orgId, task.id), (old) =>
+        old && !isOlderTask(task, old.task) ? { ...old, task } : old,
+      );
     },
     refreshSummary() {
       void queryClient.invalidateQueries({ queryKey: taskSummaryQueryKey(orgId) });
@@ -112,8 +134,16 @@ export function useUpdateTask(orgId: string, projectId: string) {
       queryClient.setQueryData(context.detailKey, context.previousDetail);
     },
 
-    onSuccess: (task, { changes }) => {
+    onSuccess: (task, variables) => {
+      const { changes } = variables;
       cache.putTask(task);
+      // Our own change adds history lines; the live event skips this tab, so reload the open task.
+      // Not while another edit of this task is still saving: the reload would briefly show its old
+      // value. That edit's own success reloads it.
+      const otherEditSaving = queryClient.isMutating({
+        predicate: (m) => m.state.variables !== variables && isTaskMutation(m, task.id),
+      });
+      if (otherEditSaving === 0) void queryClient.invalidateQueries({ queryKey: taskQueryKey(orgId, task.id), exact: true });
       // The server renumbered the column (positions got too close): reload the board.
       if (changes.position !== undefined && task.position !== changes.position) {
         void queryClient.invalidateQueries({ queryKey: listKey });
@@ -195,13 +225,117 @@ export function useDeleteTaskWithUndo(orgId: string, projectId: string) {
   );
 }
 
+/**
+ * A task's checklist. Ticking and reordering show at once and roll back if the server says no;
+ * every answer updates the board and the open task, and reloads the open task's history.
+ */
+export function useChecklist(orgId: string, projectId: string, taskId: string) {
+  const cache = useTaskCache(orgId, projectId);
+  const { queryClient, listKey } = cache;
+  const detailKey = taskQueryKey(orgId, taskId);
+  const mutationKey = taskMutationKey(taskId);
+
+  /** Applies `change` to this task on the board and in the panel. */
+  const apply = (change: (task: Task) => Task) => {
+    queryClient.setQueryData<Task[]>(listKey, (old) => old?.map((t) => (t.id === taskId ? change(t) : t)));
+    queryClient.setQueryData<TaskDetail>(detailKey, (old) => (old ? { ...old, task: change(old.task) } : old));
+  };
+  /** The checklist as shown right now (before this change). */
+  const current = () =>
+    queryClient.getQueryData<TaskDetail>(detailKey)?.task.checklist ??
+    queryClient.getQueryData<Task[]>(listKey)?.find((t) => t.id === taskId)?.checklist ??
+    [];
+
+  /** Shows `change` now; returns the undo for just this change. */
+  const optimistic = async (change: (task: Task) => Task, undo: (task: Task) => Task) => {
+    await queryClient.cancelQueries({ queryKey: detailKey, exact: true });
+    apply(change);
+    return { undo };
+  };
+  /** No other change to this task still saving (this one is still counted while its callbacks run). */
+  const lastSaving = () => queryClient.isMutating({ predicate: (m) => isTaskMutation(m, taskId) }) <= 1;
+  const saved = (task: Task) => {
+    cache.putTask(task);
+    // History lines. Not mid-burst: the reload would briefly untick items that are still saving.
+    if (lastSaving()) void queryClient.invalidateQueries({ queryKey: detailKey, exact: true });
+  };
+  const onError = (err: unknown, _vars: unknown, context: { undo: (task: Task) => Task } | undefined) => {
+    // Undo only this change: anything saved or received meanwhile stays.
+    if (context) apply(context.undo);
+    if (lastSaving()) void queryClient.invalidateQueries({ queryKey: detailKey, exact: true });
+    toast.error(getErrorMessage(err));
+  };
+
+  const add = useMutation({
+    mutationKey,
+    mutationFn: (text: string) => taskService.addChecklistItem(orgId, taskId, text),
+    onSuccess: saved,
+    onError: (err) => toast.error(getErrorMessage(err)),
+  });
+
+  const update = useMutation({
+    mutationKey,
+    mutationFn: ({ itemId, changes }: { itemId: string; changes: { text?: string; done?: boolean } }) =>
+      taskService.updateChecklistItem(orgId, taskId, itemId, changes),
+    onMutate: ({ itemId, changes }) => {
+      const before = current().find((i) => i.id === itemId);
+      const restore = before ? { text: before.text, done: before.done, doneBy: before.doneBy, doneAt: before.doneAt } : {};
+      const patch = (fields: Partial<ChecklistItem>) => (t: Task) => ({
+        ...t,
+        checklist: t.checklist.map((i) => (i.id === itemId ? { ...i, ...fields } : i)),
+      });
+      return optimistic(patch(changes), patch(restore));
+    },
+    onSuccess: saved,
+    onError,
+  });
+
+  const remove = useMutation({
+    mutationKey,
+    mutationFn: (itemId: string) => taskService.deleteChecklistItem(orgId, taskId, itemId),
+    onMutate: (itemId) => {
+      const list = current();
+      const index = list.findIndex((i) => i.id === itemId);
+      const item = list[index];
+      return optimistic(
+        (t) => ({ ...t, checklist: t.checklist.filter((i) => i.id !== itemId) }),
+        (t) => {
+          if (!item || t.checklist.some((i) => i.id === itemId)) return t;
+          const checklist = [...t.checklist];
+          checklist.splice(Math.min(index, checklist.length), 0, item);
+          return { ...t, checklist };
+        },
+      );
+    },
+    onSuccess: saved,
+    onError,
+  });
+
+  /** `ids` first, in that order; items not in `ids` keep their place at the end. */
+  const inOrder = (ids: string[]) => (t: Task) => {
+    const byId = new Map(t.checklist.map((i) => [i.id, i]));
+    const listed = ids.map((id) => byId.get(id)).filter((i): i is ChecklistItem => Boolean(i));
+    return { ...t, checklist: [...listed, ...t.checklist.filter((i) => !ids.includes(i.id))] };
+  };
+
+  const reorder = useMutation({
+    mutationKey,
+    mutationFn: (itemIds: string[]) => taskService.reorderChecklist(orgId, taskId, itemIds),
+    onMutate: (itemIds) => optimistic(inOrder(itemIds), inOrder(current().map((i) => i.id))),
+    onSuccess: saved,
+    onError,
+  });
+
+  return { add, update, remove, reorder };
+}
+
 export function useAddComment(orgId: string, projectId: string, taskId: string) {
   const cache = useTaskCache(orgId, projectId);
   return useMutation({
     mutationFn: (body: string) => taskService.addComment(orgId, taskId, body),
     onSuccess: (comment) => {
       cache.queryClient.setQueryData<TaskDetail>(taskQueryKey(orgId, taskId), (old) =>
-        old ? { task: { ...old.task, commentCount: old.task.commentCount + 1 }, comments: [...old.comments, comment] } : old,
+        old ? { ...old, task: { ...old.task, commentCount: old.task.commentCount + 1 }, comments: [...old.comments, comment] } : old,
       );
       cache.queryClient.setQueryData<Task[]>(cache.listKey, (old) =>
         old?.map((t) => (t.id === taskId ? { ...t, commentCount: t.commentCount + 1 } : t)),

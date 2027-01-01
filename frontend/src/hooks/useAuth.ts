@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as authService from '@/services/auth';
+import { ApiRequestError } from '@/services/api';
 import { clearLastOrgId } from '@/lib/lastOrg';
+import { disconnectSocket } from '@/lib/realtime';
 import { clearLoggedOutOnPurpose, markLoggedOutOnPurpose } from '@/lib/authRedirect';
 
 export const AUTH_QUERY_KEY = ['auth', 'me'] as const;
@@ -11,7 +13,14 @@ export function useAuth() {
     queryKey: AUTH_QUERY_KEY,
     queryFn: authService.getMe,
     staleTime: 5 * 60 * 1000,
-    retry: false,
+    // A failed check (rate limited, server down) must not be repeated by every component that
+    // mounts: the route guards swap the page for a loader while it runs, which remounts those
+    // components, which would check again, in an endless loop. It is retried a couple of times
+    // with a pause instead, and a reload or logging in starts fresh.
+    retryOnMount: false,
+    retry: (failures, error) =>
+      failures < 2 && (!(error instanceof ApiRequestError) || error.status === 429 || error.status >= 500),
+    retryDelay: (attempt) => 1000 * 2 ** attempt,
   });
 
   const user = query.data ?? null;
@@ -28,6 +37,7 @@ export function useLogin() {
   return useMutation({
     mutationFn: authService.login,
     onSuccess: (user) => {
+      disconnectSocket(); // a fresh connection for this user, never a previous one's
       clearLoggedOutOnPurpose();
       queryClient.setQueryData(AUTH_QUERY_KEY, user);
     },
@@ -39,6 +49,7 @@ export function useRegister() {
   return useMutation({
     mutationFn: authService.register,
     onSuccess: (user) => {
+      disconnectSocket();
       clearLoggedOutOnPurpose();
       queryClient.setQueryData(AUTH_QUERY_KEY, user);
     },
@@ -50,6 +61,7 @@ export function useLogout() {
   return useMutation({
     mutationFn: authService.logout,
     onSettled: () => {
+      disconnectSocket();
       markLoggedOutOnPurpose();
       queryClient.setQueryData(AUTH_QUERY_KEY, null);
       queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'auth' });
@@ -64,6 +76,7 @@ export function useDeleteAccount() {
   return useMutation({
     mutationFn: authService.deleteAccount,
     onSuccess: () => {
+      disconnectSocket();
       markLoggedOutOnPurpose();
       queryClient.setQueryData(AUTH_QUERY_KEY, null);
       queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'auth' });

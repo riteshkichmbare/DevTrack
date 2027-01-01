@@ -1,3 +1,5 @@
+import { currentSocketId } from '@/lib/realtime';
+
 export const BASE_URL = `${import.meta.env.VITE_API_URL ?? ''}/api/v1`;
 
 export class ApiRequestError extends Error {
@@ -18,7 +20,12 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   const res = await fetch(`${BASE_URL}${path}`, {
     ...options,
     credentials: 'include',
-    headers: { 'Content-Type': 'application/json', ...options.headers },
+    headers: {
+      'Content-Type': 'application/json',
+      // Lets the server skip echoing this change back to our own live connection.
+      ...(currentSocketId() ? { 'X-Socket-Id': currentSocketId() } : {}),
+      ...options.headers,
+    },
   });
 
   const body = (await res.json().catch(() => null)) as ApiSuccess<T> | ApiFailure | null;

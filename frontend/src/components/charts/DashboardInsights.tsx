@@ -3,11 +3,11 @@ import { formatCount } from '@/lib/format';
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { DashboardChartsSkeleton } from '@/components/PageSkeletons';
 import { useTaskInsights } from '@/hooks/useTasks';
-import { PRIORITY_COLOR, PRIORITY_LABELS, STATUS_COLOR, STATUS_LABELS } from '@/lib/tasks';
+import { averageVelocity, PRIORITY_COLOR, PRIORITY_LABELS, STATUS_COLOR, STATUS_LABELS } from '@/lib/tasks';
 import { cn } from '@/lib/utils';
 import { TASK_PRIORITIES, TASK_STATUSES } from '@/types/task';
 import type { Project } from '@/types/project';
-import { AreaTrend, BarList, DonutChart, Gauge, SegmentedBar } from './Charts';
+import { AreaTrend, BarList, ColumnChart, DonutChart, Gauge, SegmentedBar } from './Charts';
 import { ProjectProgressCard } from './ProjectProgressCard';
 
 export function ChartCard({
@@ -36,6 +36,10 @@ export function ChartCard({
   );
 }
 
+const weekFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+/** "11 Jan" for the week starting that Monday (UTC). */
+const weekLabel = (weekStart: string) => weekFormat.format(new Date(`${weekStart}T00:00:00Z`));
+
 const Empty = ({ children }: { children: ReactNode }) => (
   <p className="rounded-xl border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">{children}</p>
 );
@@ -56,6 +60,8 @@ export function DashboardInsights({ orgId, project }: { orgId: string; project?:
     ...(data.unassignedOpen > 0 ? [{ id: 'unassigned', label: 'Unassigned', value: data.unassignedOpen, muted: true }] : []),
   ];
   const completedRecently = data.completedByDay.reduce((n, d) => n + d.count, 0);
+  const { velocity, estimates } = data;
+  const average = averageVelocity(velocity);
 
   return (
     <section aria-label="Charts" className="flex flex-col gap-4">
@@ -113,6 +119,45 @@ export function DashboardInsights({ orgId, project }: { orgId: string; project?:
                 color: PRIORITY_COLOR[p],
               }))}
             />
+          ) : (
+            <Empty>No open tasks.</Empty>
+          )}
+        </ChartCard>
+      </div>
+
+      <div className="stagger-in grid gap-4 lg:grid-cols-3">
+        <ChartCard
+          className="lg:col-span-2"
+          title="Velocity"
+          description={
+            estimates.everEstimated && average !== null
+              ? `Story points completed per week. Average ${formatCount(average)} a week.`
+              : 'Story points completed per week.'
+          }
+        >
+          {estimates.everEstimated ? (
+            <ColumnChart
+              ariaLabel="Story points completed per week"
+              items={velocity.map((w, i) => ({
+                id: w.weekStart,
+                label: i === velocity.length - 1 ? 'This week' : weekLabel(w.weekStart),
+                value: w.points,
+                color: 'var(--primary)',
+              }))}
+            />
+          ) : (
+            <Empty>Give tasks an estimate in the task panel (1–13 points) and completed work shows up here each week.</Empty>
+          )}
+        </ChartCard>
+
+        <ChartCard
+          title="Estimates"
+          description={
+            estimates.openTotal > 0 ? `${formatCount(estimates.openPoints)} points of open work.` : 'Points of open work.'
+          }
+        >
+          {estimates.openTotal > 0 ? (
+            <Gauge value={estimates.openEstimated} total={estimates.openTotal} caption="open tasks estimated" />
           ) : (
             <Empty>No open tasks.</Empty>
           )}

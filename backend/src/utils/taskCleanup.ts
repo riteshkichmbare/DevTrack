@@ -1,12 +1,14 @@
 import type { ClientSession, Types } from 'mongoose';
+import { ActivityModel } from '../models/activity.model.js';
 import { CommentModel } from '../models/comment.model.js';
 import { TaskModel } from '../models/task.model.js';
 
 type Id = Types.ObjectId | string;
 
-/** Deletes everything inside a project: its tasks and their comments. */
+/** Deletes everything inside a project: its tasks, their comments and history. */
 export async function deleteProjectContent(projectId: Id, session?: ClientSession): Promise<void> {
   await CommentModel.deleteMany({ project: projectId }, { session });
+  await ActivityModel.deleteMany({ project: projectId }, { session });
   await TaskModel.deleteMany({ project: projectId }, { session });
 }
 

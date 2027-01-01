@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useMatch, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { AnimatedOutlet, RouteProgress } from '@/components/PageTransition';
@@ -40,13 +40,14 @@ import {
 import { initials } from '@/lib/initials';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { solidTone } from '@/lib/colors';
+import { useRealtime } from '@/hooks/useRealtime';
 
 const linkClass = ({ isActive }: { isActive: boolean }) =>
   cn(
-    'flex h-[1.9rem] items-center gap-2.5 rounded-md px-2 font-medium transition-colors',
+    'group/nav flex h-8 items-center gap-2.5 rounded-md px-2 font-medium transition-colors [&>svg]:transition-colors',
     isActive
-      ? 'bg-sidebar-accent text-foreground'
-      : 'text-muted-foreground hover:bg-sidebar-accent/70 hover:text-foreground',
+      ? 'bg-sidebar-accent text-foreground shadow-[inset_0_0_0_1px_rgb(0_0_0/0.04)] dark:shadow-[inset_0_0_0_1px_rgb(255_255_255/0.04)] [&>svg]:text-foreground'
+      : 'text-muted-foreground hover:bg-sidebar-accent/70 hover:text-foreground [&>svg]:text-muted-foreground hover:[&>svg]:text-foreground',
   );
 
 const MAX_SIDEBAR_PROJECTS = 6;
@@ -219,7 +220,7 @@ function SidebarContent({ org }: { org: { id: string; slug: string } | undefined
 
   return (
     <>
-      <Link to="/app" className="flex px-2 pt-1" aria-label="DevTrack home">
+      <Link to="/app" className="flex px-2 pt-1.5" aria-label="DevTrack home">
         <LogoWithName size={22} />
       </Link>
       <OrgSwitcher currentOrgId={navOrg?.id} />
@@ -244,18 +245,27 @@ export function AppLayout() {
   const currentOrg = orgs?.find((o) => o.slug === orgSlug);
   const { pathname } = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
+  const { isLoggedIn } = useAuth();
+  useRealtime(isLoggedIn); // live notifications and the connection project pages use
+  const scrollRef = useRef<HTMLDivElement>(null);
 
-  // Close the phone menu after following a link.
-  useEffect(() => setMenuOpen(false), [pathname]);
+  // Close the phone menu after following a link, and start each new page at the top.
+  useEffect(() => {
+    setMenuOpen(false);
+    scrollRef.current?.scrollTo(0, 0);
+    window.scrollTo(0, 0);
+  }, [pathname]);
 
   return (
-    <div className="flex min-h-screen bg-background">
-      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col gap-4 overflow-y-auto border-r border-sidebar-border bg-sidebar px-3 py-3 md:flex">
+    // Wide screens: the sidebar sits on the canvas and the page scrolls inside a raised panel.
+    // Phones: one ordinary scrolling page under a sticky header.
+    <div className="flex min-h-dvh bg-canvas md:h-dvh md:overflow-hidden">
+      <aside className="quiet-scroll hidden w-60 shrink-0 flex-col gap-5 overflow-y-auto bg-sidebar px-3 py-3 md:flex">
         <SidebarContent org={currentOrg} />
       </aside>
 
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-        <SheetContent side="left" className="w-64 gap-4 bg-sidebar px-3 py-3" aria-describedby={undefined}>
+        <SheetContent side="left" className="w-72 gap-5 bg-sidebar px-3 py-3" aria-describedby={undefined}>
           <SheetTitle className="sr-only">Menu</SheetTitle>
           <SidebarContent org={currentOrg} />
         </SheetContent>
@@ -263,19 +273,30 @@ export function AppLayout() {
 
       <RouteProgress />
       <CommandPalette org={currentOrg} />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-10 flex h-12 items-center justify-between border-b bg-background px-4 md:justify-end md:px-6">
-          <Button variant="ghost" size="icon" className="md:hidden" aria-label="Open menu" onClick={() => setMenuOpen(true)}>
-            <Menu />
-          </Button>
-          <div className="flex items-center gap-1.5">
-            <CommandPaletteButton />
-            <NotificationBell />
-          </div>
-        </header>
-        <main className="flex-1 px-4 py-5 md:px-8 md:py-7">
-          <AnimatedOutlet />
-        </main>
+      <div className="flex min-w-0 flex-1 flex-col md:py-2 md:pr-2">
+        <div
+          ref={scrollRef}
+          className="quiet-scroll relative flex min-h-0 flex-1 flex-col bg-background md:overflow-y-auto md:rounded-xl md:border md:shadow-[0_1px_3px_rgb(0_0_0/0.06)] dark:md:shadow-[0_1px_3px_rgb(0_0_0/0.5)]"
+        >
+          <div className="panel-glow" aria-hidden />
+          <header className="sticky top-0 z-20 flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border/70 bg-background/80 px-3 backdrop-blur-xl sm:px-4 md:justify-end md:px-5">
+            <div className="flex items-center gap-1 md:hidden">
+              <Button variant="ghost" size="icon" aria-label="Open menu" onClick={() => setMenuOpen(true)}>
+                <Menu />
+              </Button>
+              <Link to="/app" aria-label="DevTrack home" className="flex">
+                <LogoWithName size={20} />
+              </Link>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <CommandPaletteButton />
+              <NotificationBell />
+            </div>
+          </header>
+          <main className="relative flex-1 p-4 sm:p-6 md:p-8">
+            <AnimatedOutlet />
+          </main>
+        </div>
       </div>
     </div>
   );

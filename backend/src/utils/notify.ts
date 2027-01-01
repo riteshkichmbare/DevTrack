@@ -7,6 +7,7 @@ import { UserModel } from '../models/user.model.js';
 import { notificationEmail } from './emailTemplates.js';
 import { logger } from './logger.js';
 import { mailer, type EmailMessage } from './mailer.js';
+import { emitToUser } from '../realtime/io.js';
 
 /** The email preferences a user can turn on or off (in-app notifications are always on). */
 export const EMAIL_PREFERENCES = ['assigned', 'comments', 'statusChanges', 'pullRequests', 'projectAdded', 'announcements'] as const;
@@ -22,9 +23,10 @@ const EMAIL_PREFERENCE_FOR: Record<NotificationType, EmailPreference | null> = {
   invited_to_org: null,
   added_to_project: 'projectAdded',
   announcement: 'announcements',
+  mentioned: null, // in-app only for now
 };
 
-const STATUS_LABELS: Record<TaskStatus, string> = {
+export const STATUS_LABELS: Record<TaskStatus, string> = {
   backlog: 'Backlog',
   todo: 'To Do',
   in_progress: 'In Progress',
@@ -65,6 +67,8 @@ export function notificationMessage(type: NotificationType, data: NotificationDa
       return `${who} invited you to join ${data.organizationName}. Open the invitation email to accept it.`;
     case 'added_to_project':
       return `${who} added you to the project ${data.projectName}`;
+    case 'mentioned':
+      return `${who} mentioned you on ${task}`;
     case 'announcement':
       return `${who} announced to ${data.projectName ?? data.organizationName}: ${data.subject}`;
   }
@@ -88,6 +92,11 @@ export interface NotifyInput {
   project?: Types.ObjectId | string | null;
   data?: NotificationData;
   link?: string | null;
+  /**
+   * Which email setting decides whether this is emailed, instead of the type's usual one (null: never).
+   * A mention of the task's assignee or creator is emailed like the comment email they'd otherwise get.
+   */
+  emailPreference?: EmailPreference | null;
   /** A custom email instead of the standard notification email (announcements carry the whole message). */
   buildEmail?: (recipient: { email: string; name: string }, links: { link: string | null; settingsLink: string }) => EmailMessage;
 }
@@ -116,7 +125,10 @@ export async function notify(input: NotifyInput): Promise<void> {
       })),
     );
 
-    const preference = EMAIL_PREFERENCE_FOR[input.type];
+    // The bell updates at once for anyone online.
+    for (const doc of docs) emitToUser(String(doc.user), 'notification:created', { id: String(doc._id) });
+
+    const preference = input.emailPreference !== undefined ? input.emailPreference : EMAIL_PREFERENCE_FOR[input.type];
     if (!preference || docs.length === 0) return;
 
     const users = await UserModel.find({ _id: { $in: recipientIds } }).select('name email emailNotifications');

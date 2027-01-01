@@ -11,7 +11,6 @@ export function useNotifications(enabled = true) {
     queryKey: NOTIFICATIONS_QUERY_KEY,
     queryFn: () => service.listNotifications(20),
     enabled,
-    refetchInterval: 30_000,
     refetchOnWindowFocus: true,
   });
 }

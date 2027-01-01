@@ -8,6 +8,10 @@ export type TaskStatus = (typeof TASK_STATUSES)[number];
 export const TASK_PRIORITIES = ['low', 'medium', 'high', 'urgent'] as const;
 export type TaskPriority = (typeof TASK_PRIORITIES)[number];
 
+/** Story points: the estimate scale. */
+export const TASK_POINTS = [1, 2, 3, 5, 8, 13] as const;
+export type TaskPoints = (typeof TASK_POINTS)[number];
+
 export type Task = {
   id: string;
   projectId: string;
@@ -18,6 +22,8 @@ export type Task = {
   description: string;
   status: TaskStatus;
   priority: TaskPriority;
+  /** Story-point estimate, or null when not estimated. */
+  points: TaskPoints | null;
   /** Order inside its column: smaller is higher up. */
   position: number;
   assignee: ProjectPerson | null;
@@ -26,6 +32,7 @@ export type Task = {
   labels: string[];
   createdBy: { userId: string; name: string };
   commentCount: number;
+  checklist: ChecklistItem[];
   completedAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -41,11 +48,48 @@ export type TaskComment = {
   createdAt: string;
 };
 
+/** One checklist item inside a task; the list's order is the array order. */
+export type ChecklistItem = {
+  id: string;
+  text: string;
+  done: boolean;
+  doneBy: { userId: string; name: string } | null;
+  doneAt: string | null;
+};
+
+export type TaskActivityType =
+  | 'created'
+  | 'status'
+  | 'assignee'
+  | 'priority'
+  | 'due_date'
+  | 'title'
+  | 'labels'
+  | 'description'
+  | 'github_linked'
+  | 'pr_merged'
+  | 'checklist_done'
+  | 'points';
+
+/** One line of a task's history. `from`/`to` are display text saved at the time. */
+export type TaskActivity = {
+  id: string;
+  type: TaskActivityType;
+  from: string | null;
+  to: string | null;
+  /** null: GitHub. `name` is as it was at the time; userId is null once the account was deleted. */
+  actor: { userId: string | null; name: string; avatarUrl: string | null } | null;
+  createdAt: string;
+};
+
+export type TaskDetail = { task: Task; comments: TaskComment[]; activity: TaskActivity[]; activityTotal: number };
+
 export type CreateTaskInput = {
   title: string;
   status?: TaskStatus;
   description?: string;
   priority?: TaskPriority;
+  points?: TaskPoints | null;
   assigneeId?: string | null;
   dueDate?: string | null;
   labels?: string[];
@@ -80,6 +124,9 @@ export type TaskInsights = {
   /** How many people have open tasks; workload lists only the top 8. */
   workloadPeople: number;
   unassignedOpen: number;
+  /** Points of estimated tasks completed per week (Monday-start UTC weeks), oldest first; the last is this week. */
+  velocity: { weekStart: string; points: number; tasks: number }[];
+  estimates: { everEstimated: boolean; openPoints: number; openEstimated: number; openTotal: number };
 };
 
 /** One hit from GET /tasks/search (the Ctrl+K palette). */

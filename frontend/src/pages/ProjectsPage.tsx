@@ -5,7 +5,9 @@ import { Input } from '@/components/ui/input';
 import { ProjectGridSkeleton } from '@/components/PageSkeletons';
 import { FormError } from '@/components/FormError';
 import { CreateProjectDialog } from '@/components/projects/CreateProjectDialog';
-import { ProjectCard } from '@/components/projects/ProjectCard';
+import { ProjectCard, type ProjectCardStats } from '@/components/projects/ProjectCard';
+import { PageHeader } from '@/components/PageHeader';
+import { useTaskInsights, useTaskSummary } from '@/hooks/useTasks';
 import { useCurrentOrg } from '@/hooks/useCurrentOrg';
 import { useProjects } from '@/hooks/useProjects';
 import { getErrorMessage } from '@/lib/errors';
@@ -26,6 +28,17 @@ export function ProjectsPage() {
   const [createOpen, setCreateOpen] = useState(false);
 
   const projects = useProjects(orgId!, { status, mine });
+  // The dashboard loads these too, so they usually come straight from the cache.
+  const insights = useTaskInsights(orgId!);
+  const summary = useTaskSummary(orgId!);
+  const stats = useMemo(() => {
+    const map = new Map<string, ProjectCardStats>();
+    for (const p of insights.data?.projectCompletion ?? []) {
+      const open = summary.data?.byProject.find((b) => b.projectId === p.projectId)?.open ?? p.total - p.completed;
+      map.set(p.projectId, { total: p.total, completed: p.completed, open });
+    }
+    return map;
+  }, [insights.data, summary.data]);
   const canCreate = canCreateProject(org?.role);
 
   const visible = useMemo(() => {
@@ -37,21 +50,21 @@ export function ProjectsPage() {
   if (!org) return null; // OrgRoute shows loading and errors
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-[1.45rem] font-semibold">Projects</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Everything {org.name} is working on.</p>
-        </div>
-        {canCreate && (
-          <Button onClick={() => setCreateOpen(true)}>
-            <Plus /> New project
-          </Button>
-        )}
-      </div>
+    <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 sm:gap-8">
+      <PageHeader
+        title="Projects"
+        description={<>Everything <span className="text-foreground">{org.name}</span> is working on.</>}
+        actions={
+          canCreate && (
+            <Button onClick={() => setCreateOpen(true)}>
+              <Plus /> New project
+            </Button>
+          )
+        }
+      />
 
       <div className="flex flex-wrap items-center gap-3">
-        <div role="tablist" aria-label="Project status" className="inline-flex rounded-lg bg-muted p-1">
+        <div role="tablist" aria-label="Project status" className="inline-flex rounded-lg border bg-muted/60 p-0.5">
           {TABS.map((tab) => (
             <button
               key={tab.value}
@@ -59,8 +72,8 @@ export function ProjectsPage() {
               aria-selected={status === tab.value}
               onClick={() => setStatus(tab.value)}
               className={cn(
-                'rounded-md px-3 py-1 text-sm font-medium transition-colors',
-                status === tab.value ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground',
+                'rounded-[5px] px-3 py-1 text-sm font-medium transition-colors',
+                status === tab.value ? 'bg-card text-foreground shadow-card' : 'text-muted-foreground hover:text-foreground',
               )}
             >
               {tab.label}
@@ -98,9 +111,9 @@ export function ProjectsPage() {
           onCreate={() => setCreateOpen(true)}
         />
       ) : (
-        <div className="stagger-in grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="stagger-in grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {visible.map((project) => (
-            <ProjectCard key={project.id} orgId={orgId!} project={project} />
+            <ProjectCard key={project.id} orgId={orgId!} project={project} stats={stats.get(project.id)} />
           ))}
         </div>
       )}
@@ -123,8 +136,10 @@ function EmptyState(props: { filtered: boolean; archived: boolean; canCreate: bo
         };
 
   return (
-    <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed py-16 text-center">
-      <FolderKanban className="size-10 text-muted-foreground" />
+    <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed bg-card/40 px-6 py-16 text-center">
+      <span className="grid size-12 place-items-center rounded-xl border bg-card shadow-card">
+        <FolderKanban className="size-5 text-muted-foreground" />
+      </span>
       <h2 className="font-semibold">{title}</h2>
       <p className="max-w-sm text-sm text-muted-foreground">{text}</p>
       {props.canCreate && !props.filtered && !props.archived && (
