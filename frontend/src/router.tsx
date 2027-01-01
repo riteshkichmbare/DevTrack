@@ -1,6 +1,6 @@
 import { createBrowserRouter } from 'react-router-dom';
 import { PublicLayout } from './layouts/PublicLayout';
-import { AuthModalLayout } from './layouts/AuthModalLayout';
+import { AuthLayout } from './layouts/AuthLayout';
 import { AppLayout } from './layouts/AppLayout';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { GuestRoute } from './components/GuestRoute';
@@ -50,23 +50,22 @@ export const router = createBrowserRouter([
       { path: '/terms', lazy: pages.terms },
       // The emailed invitation link. Logged-out visitors log in or register, then come back here.
       { path: '/invite/:token', lazy: pages.acceptInvite },
+    ],
+  },
+  {
+    // Log in, sign up, forgot and reset password: full pages with their own layout (no site nav).
+    element: <AuthLayout />,
+    errorElement: <RouteError />,
+    children: [
+      // Not behind GuestRoute: these must also work for a logged-in user (a reset link from an email).
+      { path: '/reset-password', lazy: pages.resetPassword },
+      { path: '/forgot-password', lazy: pages.forgotPassword },
       {
-        // These forms pop up over the landing page. The shared transition key keeps the pop-up
-        // (and the page behind it) mounted while moving between them.
-        element: <AuthModalLayout />,
-        handle: { transitionKey: 'auth-modal' },
+        // Logged-in users are redirected to /app
+        element: <GuestRoute />,
         children: [
-          // Not behind GuestRoute: these must also work for a logged-in user (a reset link from an email).
-          { path: '/reset-password', lazy: pages.resetPassword },
-          { path: '/forgot-password', lazy: pages.forgotPassword },
-          {
-            // Logged-in users are redirected to /app
-            element: <GuestRoute />,
-            children: [
-              { path: '/login', lazy: pages.login },
-              { path: '/register', lazy: pages.register },
-            ],
-          },
+          { path: '/login', lazy: pages.login },
+          { path: '/register', lazy: pages.register },
         ],
       },
     ],

@@ -51,14 +51,25 @@ Email rules (register, login, forgot password): required, trimmed, stored lowerc
 Body:
 
 ```json
-{ "name": "Ritesh Kumar", "email": "ritesh@example.com", "password": "Secret123" }
+{
+  "firstName": "Ritesh",
+  "lastName": "Kumar",
+  "organizationName": "Acme Labs",
+  "email": "ritesh@example.com",
+  "password": "Secret123"
+}
 ```
 
 | Field | Rules |
 |---|---|
-| name | required, trimmed, 2–50 characters |
+| firstName, lastName | required (unless `name` is sent), trimmed, 1–30 characters each, at most 50 together. Saved as one `name`: "Ritesh Kumar". |
+| organizationName | optional, trimmed, 2–60 characters. When sent, that organization is created with the new user as `owner` and becomes their current organization (`lastOrganizationId`), so `/app` opens it straight away. Leave it out when the person is joining through an invitation. |
+| name | still accepted instead of firstName + lastName (scripts, older clients): 2–50 characters |
 | email | required, valid email, trimmed, stored lowercase, unique |
 | password | required, see the password rules above |
+
+Errors on firstName, lastName or organizationName come back in `details` under those field names.
+If the organization cannot be created, the account is not kept either (the request fails and can be retried).
 
 | Status | Result |
 |---|---|

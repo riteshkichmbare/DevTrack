@@ -187,7 +187,8 @@ function ProductMenu({ onPick }: { onPick: (id: string) => (e: MouseEvent) => vo
 }
 
 /** Switches between light and dark; the icon shows the mode you would switch to. */
-function ThemeToggle() {
+/** Sun / moon button that flips light and dark (also used on the auth pages). */
+export function ThemeToggle() {
   const { resolvedMode, setTheme } = useTheme();
   const dark = resolvedMode === 'dark';
   const label = dark ? 'Switch to light mode' : 'Switch to dark mode';

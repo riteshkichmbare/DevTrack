@@ -705,3 +705,231 @@
   scrollbar-width: thin;
   scrollbar-color: color-mix(in oklab, var(--foreground) 14%, transparent) transparent;
 }
+
+/*
+ * Auth pages (log in, sign up, forgot and reset password).
+ * The brand panel is built from shades of the chosen accent: a deep base, a lighter wash in one
+ * corner and a darker one in the other, and a faint dot grid. In dark mode the base is a tinted
+ * near-black, so it never glares next to the dark form side.
+ */
+.auth-form [data-slot='input'],
+.auth-form [data-slot='button'] {
+  height: 2.375rem;
+}
+.auth-panel {
+  --panel-base: color-mix(in oklab, var(--accent-light) 80%, #04060c);
+  --scene-card: #ffffff;
+  --scene-column: #f3f4f7;
+  --scene-text: #17181b;
+  --scene-muted: #6b6f78;
+  --scene-avatar: color-mix(in oklab, var(--accent-light) 14%, white);
+  --scene-avatar-text: var(--accent-light);
+  background:
+    radial-gradient(75% 60% at 100% 0%, color-mix(in oklab, var(--accent-dark) 55%, transparent), transparent 70%),
+    radial-gradient(70% 55% at 0% 100%, color-mix(in oklab, var(--accent-light) 55%, #000), transparent 70%),
+    var(--panel-base);
+}
+.dark .auth-panel {
+  --panel-base: color-mix(in oklab, var(--accent-light) 36%, #0b0c0e);
+  --scene-card: #15171b;
+  --scene-column: #0f1013;
+  --scene-text: #e8e9ec;
+  --scene-muted: #9a9ea7;
+  --scene-avatar: color-mix(in oklab, var(--accent-dark) 22%, #15171b);
+  --scene-avatar-text: var(--accent-dark);
+  background:
+    radial-gradient(75% 60% at 100% 0%, color-mix(in oklab, var(--accent-dark) 30%, transparent), transparent 70%),
+    radial-gradient(70% 55% at 0% 100%, color-mix(in oklab, var(--accent-light) 30%, #000), transparent 70%),
+    var(--panel-base);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
+}
+.auth-panel-grid {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgb(255 255 255 / 0.13) 1px, transparent 1px);
+  background-size: 22px 22px;
+  -webkit-mask-image: linear-gradient(to bottom, #000 10%, transparent 80%);
+  mask-image: linear-gradient(to bottom, #000 10%, transparent 80%);
+  pointer-events: none;
+}
+.auth-scene-card {
+  background: var(--scene-card);
+  color: var(--scene-text);
+}
+.auth-scene-column {
+  background: var(--scene-column);
+  color: var(--scene-text);
+}
+.auth-scene-muted {
+  color: var(--scene-muted);
+}
+.auth-scene-avatar {
+  background: var(--scene-avatar);
+  color: var(--scene-avatar-text);
+}
+.auth-float {
+  animation: dt-auth-float 6s ease-in-out infinite;
+}
+.auth-float-late {
+  animation-delay: -3s;
+}
+@keyframes dt-auth-float {
+  50% {
+    transform: translateY(-6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .auth-float {
+    animation: none;
+  }
+}
+
+/* Auth panel: light that follows the pointer, gentle tilt, and small motions on the live board. */
+.auth-spotlight {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(28rem 28rem at var(--mx, 70%) var(--my, 30%), rgb(255 255 255 / 0.14), transparent 65%);
+  transition: background-position 0.2s;
+}
+.dark .auth-spotlight {
+  background: radial-gradient(28rem 28rem at var(--mx, 70%) var(--my, 30%), color-mix(in oklab, var(--accent-dark) 22%, transparent), transparent 65%);
+}
+.auth-tilt {
+  transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+.auth-card {
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.auth-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 18px -12px rgb(0 0 0 / 0.45);
+}
+.auth-point {
+  transition: background-color 0.2s ease, transform 0.2s ease;
+}
+.auth-point:hover {
+  background-color: rgb(255 255 255 / 0.12);
+  transform: translateY(-2px);
+}
+.auth-toast {
+  animation: dt-auth-toast 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes dt-auth-toast {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+}
+.auth-pop {
+  animation: dt-auth-pop 0.35s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+@keyframes dt-auth-pop {
+  from {
+    transform: scale(0.6);
+    opacity: 0.4;
+  }
+}
+.auth-live-dot {
+  animation: dt-auth-live 1.6s ease-in-out infinite;
+}
+@keyframes dt-auth-live {
+  50% {
+    box-shadow: 0 0 0 4px color-mix(in oklab, var(--status-completed) 25%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .auth-tilt,
+  .auth-card,
+  .auth-point {
+    transition: none;
+  }
+  .auth-toast,
+  .auth-pop,
+  .auth-live-dot {
+    animation: none;
+  }
+  .auth-card:hover,
+  .auth-point:hover {
+    transform: none;
+  }
+}
+
+/*
+ * Auth form side: soft glows in the accent colour and two companion hues behind a raised card.
+ * The card has a thin accent strip on top and a layered shadow with an accent-tinted glow.
+ */
+.auth-side {
+  background: var(--background);
+}
+.auth-side-glow {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(34rem 26rem at 88% 8%, color-mix(in oklab, var(--primary) 20%, transparent), transparent 70%),
+    radial-gradient(30rem 24rem at 6% 92%, color-mix(in oklab, #ec4899 14%, transparent), transparent 70%),
+    radial-gradient(26rem 20rem at 70% 100%, color-mix(in oklab, #8b5cf6 12%, transparent), transparent 70%);
+}
+.auth-side-glow::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(color-mix(in oklab, var(--foreground) 9%, transparent) 1px, transparent 1px);
+  background-size: 20px 20px;
+  -webkit-mask-image: radial-gradient(ellipse 60% 55% at 50% 50%, transparent 30%, #000 85%);
+  mask-image: radial-gradient(ellipse 60% 55% at 50% 50%, transparent 30%, #000 85%);
+}
+.auth-box {
+  position: relative;
+  padding: 1.75rem 2rem;
+  border-radius: 1.25rem;
+  border: 1px solid var(--border);
+  background: color-mix(in oklab, var(--card) 94%, transparent);
+  backdrop-filter: blur(12px);
+  box-shadow:
+    0 1px 2px rgb(16 24 40 / 0.05),
+    0 12px 24px -8px rgb(16 24 40 / 0.1),
+    0 32px 64px -24px color-mix(in oklab, var(--primary) 35%, transparent);
+}
+.auth-box::before {
+  content: '';
+  position: absolute;
+  inset: -1px -1px auto;
+  height: 4px;
+  border-radius: 1.25rem 1.25rem 0 0;
+  background: linear-gradient(90deg, var(--primary), color-mix(in oklab, var(--primary) 45%, #ec4899), #8b5cf6);
+}
+.dark .auth-box {
+  background: color-mix(in oklab, var(--card) 88%, transparent);
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.03),
+    0 16px 32px -12px rgb(0 0 0 / 0.6),
+    0 32px 80px -28px color-mix(in oklab, var(--primary) 45%, transparent);
+}
+@media (max-height: 760px) {
+  .auth-box {
+    padding: 1.25rem 1.75rem;
+  }
+}
+@media (max-width: 480px) {
+  .auth-box {
+    padding: 1.5rem 1.25rem;
+  }
+}
+@media (max-height: 680px) {
+  .auth-box {
+    padding: 1rem 1.75rem;
+  }
+}
+
+/* Organization settings banner: soft accent washes behind the card content. */
+.org-hero {
+  background:
+    radial-gradient(40rem 14rem at 0% 0%, color-mix(in oklab, var(--primary) 14%, transparent), transparent 70%),
+    radial-gradient(30rem 12rem at 100% 100%, color-mix(in oklab, #8b5cf6 10%, transparent), transparent 70%),
+    var(--card);
+}

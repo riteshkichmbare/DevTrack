@@ -65,7 +65,12 @@ export function GithubConnectionCard({ org }: { org: Organization }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>GitHub</CardTitle>
+        <CardTitle className="flex items-center gap-2.5">
+          <span className="flex size-7 items-center justify-center rounded-md bg-primary-soft text-primary">
+            <GitBranch className="size-4" aria-hidden />
+          </span>
+          GitHub
+        </CardTitle>
         <CardDescription>
           Commits and pull requests that mention a task key, like <span className="font-mono">WEB-12</span>, appear on
           that task.

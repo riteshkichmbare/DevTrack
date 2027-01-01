@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Mail } from 'lucide-react';
+import { Mail, MailPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -31,7 +31,12 @@ export function PendingInvitations({ orgId }: { orgId: string }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Pending invitations</CardTitle>
+        <CardTitle className="flex items-center gap-2.5">
+          <span className="flex size-7 items-center justify-center rounded-md bg-primary-soft text-primary">
+            <MailPlus className="size-4" aria-hidden />
+          </span>
+          Pending invitations
+        </CardTitle>
         <CardDescription>People who have been invited but have not joined yet.</CardDescription>
       </CardHeader>
       <CardContent>

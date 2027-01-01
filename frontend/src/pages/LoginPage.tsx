@@ -56,8 +56,8 @@ export function LoginPage() {
 
   return (
     <AuthCard
-      title="Log in"
-      description="Welcome back to DevTrack."
+      title="Welcome back"
+      description="Log in to pick up where your team left off."
       footer={
         <span>
           No account?{' '}

@@ -4,6 +4,8 @@ import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { createApp } from '../src/app.js';
 import { env } from '../src/config/env.js';
+import { MembershipModel } from '../src/models/membership.model.js';
+import { OrganizationModel } from '../src/models/organization.model.js';
 import { UserModel } from '../src/models/user.model.js';
 import { AUTH_COOKIE_NAME, OAUTH_STATE_COOKIE_NAME } from '../src/utils/authCookie.js';
 import { google } from '../src/utils/google.js';
@@ -43,6 +45,8 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await UserModel.deleteMany({});
+  await OrganizationModel.deleteMany({});
+  await MembershipModel.deleteMany({});
 });
 
 describe('POST /api/v1/auth/register', () => {
@@ -106,6 +110,75 @@ describe('POST /api/v1/auth/register', () => {
 
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('VALIDATION_ERROR');
+  });
+});
+
+describe('POST /api/v1/auth/register with first name, last name and organization', () => {
+  const signUp = { firstName: 'Shreya', lastName: 'Darji', organizationName: 'Acme Labs', email: 'shreya@example.com', password: 'Secret123' };
+
+  it('saves the full name and creates the organization with the new user as owner', async () => {
+    const res = await request(app).post('/api/v1/auth/register').send(signUp);
+
+    expect(res.status).toBe(201);
+    expect(res.body.data.user.name).toBe('Shreya Darji');
+
+    const org = await OrganizationModel.findOne({ name: 'Acme Labs' });
+    expect(org).not.toBeNull();
+    expect(org!.slug).toBe('acme-labs');
+    const membership = await MembershipModel.findOne({ organization: org!._id });
+    expect(membership?.role).toBe('owner');
+    expect(String(membership?.user)).toBe(res.body.data.user.id);
+    // It is their current organization, so the app opens it right after sign-up.
+    expect(res.body.data.user.lastOrganizationId).toBe(String(org!._id));
+  });
+
+  it('trims the names', async () => {
+    const res = await request(app).post('/api/v1/auth/register').send({ ...signUp, firstName: '  Shreya ', lastName: ' Darji  ' });
+
+    expect(res.body.data.user.name).toBe('Shreya Darji');
+  });
+
+  it('signs up without an organization (joining through an invitation)', async () => {
+    const { organizationName: _skip, ...invited } = signUp;
+    const res = await request(app).post('/api/v1/auth/register').send(invited);
+
+    expect(res.status).toBe(201);
+    expect(res.body.data.user.name).toBe('Shreya Darji');
+    expect(res.body.data.user.lastOrganizationId ?? null).toBeNull();
+    expect(await OrganizationModel.countDocuments()).toBe(0);
+  });
+
+  it.each([
+    ['missing first name', { ...signUp, firstName: undefined }, 'firstName'],
+    ['missing last name', { ...signUp, lastName: undefined }, 'lastName'],
+    ['blank last name', { ...signUp, lastName: '   ' }, 'lastName'],
+    ['first name over 30 characters', { ...signUp, firstName: 'a'.repeat(31) }, 'firstName'],
+    ['names over 50 characters together', { ...signUp, firstName: 'a'.repeat(30), lastName: 'b'.repeat(30) }, 'lastName'],
+    ['organization name of 1 character', { ...signUp, organizationName: 'A' }, 'organizationName'],
+  ])('returns 400 for %s, on that field', async (_label, body, field) => {
+    const res = await request(app).post('/api/v1/auth/register').send(body);
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    expect(JSON.stringify(res.body.error.details)).toContain(field);
+    expect(await UserModel.countDocuments()).toBe(0);
+  });
+
+  it('creates neither the account nor an organization when the email is taken', async () => {
+    await request(app).post('/api/v1/auth/register').send(signUp);
+    const res = await request(app).post('/api/v1/auth/register').send({ ...signUp, organizationName: 'Second Org' });
+
+    expect(res.status).toBe(409);
+    expect(await OrganizationModel.countDocuments({ name: 'Second Org' })).toBe(0);
+  });
+
+  it('removes the new account if the organization cannot be created', async () => {
+    const spy = vi.spyOn(OrganizationModel, 'create').mockRejectedValueOnce(new Error('database down'));
+    const res = await request(app).post('/api/v1/auth/register').send(signUp);
+    spy.mockRestore();
+
+    expect(res.status).toBe(500);
+    expect(await UserModel.countDocuments({ email: signUp.email })).toBe(0);
   });
 });
 

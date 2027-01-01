@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { organizationName } from './organization.validators.js';
 
 // Keep in sync with frontend/src/lib/validation.ts
 const email = z
@@ -30,9 +31,45 @@ const name = z
   .min(2, 'Name must be at least 2 characters')
   .max(50, 'Name must be at most 50 characters');
 
+const personName = (label: string) =>
+  z
+    .string({ error: `${label} is required` })
+    .trim()
+    .min(1, `${label} is required`)
+    .max(30, `${label} must be at most 30 characters`);
+
+/**
+ * Sign up. The sign-up page sends firstName + lastName (saved together as `name`) and, unless the
+ * person is joining through an invitation, organizationName: that organization is created with
+ * them as its owner. A single `name` is still accepted (scripts, older clients).
+ */
 export const registerSchema = z
-  .object({ name, email, password: newPassword })
-  .refine((d) => !isEmailAsPassword(d.password, d.email), { message: EMAIL_AS_PASSWORD_MESSAGE, path: ['password'] });
+  .object({
+    name: name.optional(),
+    firstName: personName('First name').optional(),
+    lastName: personName('Last name').optional(),
+    organizationName: organizationName.optional(),
+    email,
+    password: newPassword,
+  })
+  .superRefine((d, ctx) => {
+    if (d.name === undefined) {
+      if (d.firstName === undefined) ctx.addIssue({ code: 'custom', path: ['firstName'], message: 'First name is required' });
+      if (d.lastName === undefined) ctx.addIssue({ code: 'custom', path: ['lastName'], message: 'Last name is required' });
+      if (d.firstName && d.lastName && `${d.firstName} ${d.lastName}`.length > 50) {
+        ctx.addIssue({ code: 'custom', path: ['lastName'], message: 'First and last name must be at most 50 characters together' });
+      }
+    }
+    if (isEmailAsPassword(d.password, d.email)) {
+      ctx.addIssue({ code: 'custom', path: ['password'], message: EMAIL_AS_PASSWORD_MESSAGE });
+    }
+  })
+  .transform(({ name, firstName, lastName, organizationName, email, password }) => ({
+    name: name ?? `${firstName} ${lastName}`,
+    email,
+    password,
+    organizationName,
+  }));
 
 export const loginSchema = z.object({
   email,
