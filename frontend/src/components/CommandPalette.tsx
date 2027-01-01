@@ -142,7 +142,7 @@ export function CommandPalette({ org }: { org: Organization | undefined }) {
         keywords: 'all projects',
       },
       {
-        label: 'Members',
+        label: 'Team Members',
         to: orgPath(org.slug, 'members'),
         icon: Users,
         keywords: 'people team invite',

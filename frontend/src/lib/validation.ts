@@ -34,15 +34,37 @@ export const loginSchema = z.object({
   password: z.string().min(1, 'Password is required'),
 });
 
-export const registerSchema = z
-  .object({
-    name: z.string().trim().min(2, 'Name must be at least 2 characters').max(50, 'Name is too long'),
-    email,
-    password: newPassword,
-    confirmPassword: z.string().min(1, 'Please confirm your password'),
-  })
-  .refine(passwordsMatch.check, passwordsMatch.options)
-  .refine((d) => !isEmailAsPassword(d.password, d.email), { message: EMAIL_AS_PASSWORD_MESSAGE, path: ['password'] });
+const personName = (label: string) =>
+  z.string().trim().min(1, `${label} is required`).max(30, `${label} must be at most 30 characters`);
+
+/**
+ * Sign up: first and last name, the organization to create, and the login details.
+ * Someone joining through an invitation has no organization to create (needsOrganization = false).
+ */
+export function makeRegisterSchema({ needsOrganization }: { needsOrganization: boolean }) {
+  return z
+    .object({
+      firstName: personName('First name'),
+      lastName: personName('Last name'),
+      organizationName: needsOrganization
+        ? z
+            .string()
+            .trim()
+            .min(1, 'Organization name is required')
+            .min(2, 'Organization name must be at least 2 characters')
+            .max(60, 'Organization name must be at most 60 characters')
+        : z.string().optional(),
+      email,
+      password: newPassword,
+      confirmPassword: z.string().min(1, 'Please confirm your password'),
+    })
+    .refine((d) => `${d.firstName} ${d.lastName}`.length <= 50, {
+      message: 'First and last name must be at most 50 characters together',
+      path: ['lastName'],
+    })
+    .refine(passwordsMatch.check, passwordsMatch.options)
+    .refine((d) => !isEmailAsPassword(d.password, d.email), { message: EMAIL_AS_PASSWORD_MESSAGE, path: ['password'] });
+}
 
 export const forgotPasswordSchema = z.object({ email });
 
@@ -68,7 +90,7 @@ export const changePasswordSchema = z
 
 export type ChangePasswordFormValues = z.infer<typeof changePasswordSchema>;
 export type LoginFormValues = z.infer<typeof loginSchema>;
-export type RegisterFormValues = z.infer<typeof registerSchema>;
+export type RegisterFormValues = z.infer<ReturnType<typeof makeRegisterSchema>>;
 export type ForgotPasswordFormValues = z.infer<typeof forgotPasswordSchema>;
 export type ResetPasswordFormValues = z.infer<typeof resetPasswordSchema>;
 

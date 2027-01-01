@@ -8,13 +8,13 @@ import { useLeaveOrganization } from '@/hooks/useMembers';
 import type { Organization } from '@/types/organization';
 
 /** Organization settings: leave the organization. The backend refuses if you are the last owner. */
-export function LeaveOrganizationCard({ org, userId }: { org: Organization; userId: string }) {
+export function LeaveOrganizationCard({ org, userId, className }: { org: Organization; userId: string; className?: string }) {
   const navigate = useNavigate();
   const leaveMutation = useLeaveOrganization(org.id, userId);
   const [open, setOpen] = useState(false);
 
   return (
-    <Card>
+    <Card className={className}>
       <CardHeader>
         <CardTitle>Leave organization</CardTitle>
         <CardDescription>

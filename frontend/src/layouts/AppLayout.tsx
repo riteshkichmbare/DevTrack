@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation, useMatch } from 'react-router-dom';
 import { AnimatedOutlet, RouteProgress } from '@/components/PageTransition';
-import { ArrowLeft, FolderKanban, LayoutDashboard, Menu, Settings, Users } from 'lucide-react';
+import { ChevronDown, FolderKanban, LayoutDashboard, Menu, Settings, SquareKanban, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import { getLastOrgId } from '@/lib/lastOrg';
 import { LogoWithName } from '@/components/Logo';
-import { UserMenu } from '@/components/UserMenu';
 import { NotificationBell } from '@/components/NotificationBell';
 import { CommandPalette, CommandPaletteButton } from '@/components/CommandPalette';
 import { OrgSwitcher } from '@/components/OrgSwitcher';
@@ -29,28 +28,79 @@ const linkClass = ({ isActive }: { isActive: boolean }) =>
 
 const MAX_SIDEBAR_PROJECTS = 6;
 
-/** Quick links to the organization's active projects, each with its own colour dot. */
-function SidebarProjects({ orgId, orgSlug }: { orgId: string; orgSlug: string }) {
+const BOARDS_OPEN_KEY = 'devtrack-sidebar-boards-open';
+
+function readBoardsOpen() {
+  try {
+    return localStorage.getItem(BOARDS_OPEN_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The organization's active projects as a dropdown: a "Boards" row that opens to show each board
+ * with its colour dot. Closed by default; your choice is remembered. While closed, the row is
+ * highlighted when you are on one of the boards.
+ */
+function SidebarBoards({ orgId, orgSlug }: { orgId: string; orgSlug: string }) {
   const { data } = useProjects(orgId, { status: 'active', mine: false });
+  const [open, setOpen] = useState(readBoardsOpen);
+  const onBoard = useMatch('/app/:orgSlug/projects/:key/board');
   if (!data || data.length === 0) return null;
   const shown = data.slice(0, MAX_SIDEBAR_PROJECTS);
 
+  const toggle = () => {
+    setOpen((o) => {
+      try {
+        localStorage.setItem(BOARDS_OPEN_KEY, o ? '0' : '1');
+      } catch {
+        // Not remembered, but still toggles for this visit.
+      }
+      return !o;
+    });
+  };
+
   return (
-    <nav className="flex flex-col gap-px text-sm" aria-labelledby="sidebar-projects">
-      <h2 id="sidebar-projects" className="px-2 pb-1 text-xs font-medium text-muted-foreground">
-        Boards
-      </h2>
-      {shown.map((p) => (
-        <NavLink key={p.id} to={boardPath(orgSlug, p.key)} className={linkClass}>
-          <span className={cn('size-2 shrink-0 rounded-[3px]', solidTone(p.key))} aria-hidden />
-          <span className="truncate">{p.name}</span>
-        </NavLink>
-      ))}
-      {data.length > shown.length && (
-        <Link to={orgPath(orgSlug, 'projects')} className="px-2 py-1.5 text-xs text-muted-foreground hover:text-foreground">
-          All {data.length} projects
-        </Link>
-      )}
+    <nav className="flex flex-col text-sm" aria-label="Boards">
+      <button
+        type="button"
+        onClick={toggle}
+        aria-expanded={open}
+        aria-controls="sidebar-boards-list"
+        className={cn(
+          'flex h-[1.9rem] w-full items-center gap-2.5 rounded-md px-2 font-medium transition-colors',
+          !open && onBoard
+            ? 'bg-sidebar-accent text-foreground'
+            : 'text-muted-foreground hover:bg-sidebar-accent/70 hover:text-foreground',
+        )}
+      >
+        <SquareKanban className="size-4" aria-hidden />
+        <span className="flex-1 text-left">Boards</span>
+        <span className="rounded-full bg-muted px-1.5 text-[0.7rem] leading-4 tabular-nums">{data.length}</span>
+        <ChevronDown className={cn('size-3.5 transition-transform duration-200', open && 'rotate-180')} aria-hidden />
+      </button>
+      <div
+        id="sidebar-boards-list"
+        className={cn('grid transition-[grid-template-rows] duration-200 ease-out', open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]')}
+        inert={!open}
+      >
+        <div className="overflow-hidden">
+          <div className="mt-px ml-[15px] flex flex-col gap-px border-l pl-2">
+            {shown.map((p) => (
+              <NavLink key={p.id} to={boardPath(orgSlug, p.key)} className={linkClass}>
+                <span className={cn('size-2 shrink-0 rounded-[3px]', solidTone(p.key))} aria-hidden />
+                <span className="truncate">{p.name}</span>
+              </NavLink>
+            ))}
+            {data.length > shown.length && (
+              <Link to={orgPath(orgSlug, 'projects')} className="px-2 py-1.5 text-xs text-muted-foreground hover:text-foreground">
+                All {data.length} projects
+              </Link>
+            )}
+          </div>
+        </div>
+      </div>
     </nav>
   );
 }
@@ -83,17 +133,17 @@ function ProfileLink() {
 
 /** Logo, organization switcher and navigation: the sidebar on wide screens, a slide-out menu on phones. */
 function SidebarContent({ org }: { org: { id: string; slug: string } | undefined }) {
-  const orgId = org?.id;
   const { data: orgs } = useOrganizations();
-  const lastOrg = orgs?.find((o) => o.id === getLastOrgId());
+  // Pages outside an organization (My profile) keep the usual menu for the one you were last in.
+  const navOrg = org ?? orgs?.find((o) => o.id === getLastOrgId()) ?? orgs?.[0];
 
   // Risk Radar, Assistant... are added here as modules are built.
-  const navItems = orgId
+  const navItems = navOrg
     ? [
-        { to: orgPath(org!.slug), label: 'Dashboard', icon: LayoutDashboard, end: true },
-        { to: orgPath(org!.slug, 'projects'), label: 'Projects', icon: FolderKanban, end: false },
-        { to: orgPath(org!.slug, 'members'), label: 'Members', icon: Users, end: false },
-        { to: orgPath(org!.slug, 'settings'), label: 'Organization', icon: Settings, end: false },
+        { to: orgPath(navOrg.slug), label: 'Dashboard', icon: LayoutDashboard, end: true },
+        { to: orgPath(navOrg.slug, 'projects'), label: 'Projects', icon: FolderKanban, end: false },
+        { to: orgPath(navOrg.slug, 'members'), label: 'Team Members', icon: Users, end: false },
+        { to: orgPath(navOrg.slug, 'settings'), label: 'Organization', icon: Settings, end: false },
       ]
     : [];
 
@@ -102,8 +152,7 @@ function SidebarContent({ org }: { org: { id: string; slug: string } | undefined
       <Link to="/app" className="flex px-2 pt-1" aria-label="DevTrack home">
         <LogoWithName size={22} />
       </Link>
-      {/* Outside an organization (My profile), show the one you were last in. */}
-      <OrgSwitcher currentOrgId={orgId ?? lastOrg?.id} />
+      <OrgSwitcher currentOrgId={navOrg?.id} />
       <nav className="flex flex-col gap-px text-sm" aria-label="Main">
         {navItems.map(({ to, label, icon: Icon, end }) => (
           <NavLink key={to} to={to} end={end} className={linkClass}>
@@ -111,14 +160,8 @@ function SidebarContent({ org }: { org: { id: string; slug: string } | undefined
             {label}
           </NavLink>
         ))}
-        {!orgId && lastOrg && (
-          <Link to={orgPath(lastOrg.slug)} className={linkClass({ isActive: false })}>
-            <ArrowLeft className="size-4" />
-            Back to dashboard
-          </Link>
-        )}
       </nav>
-      {org && <SidebarProjects orgId={org.id} orgSlug={org.slug} />}
+      {navOrg && <SidebarBoards orgId={navOrg.id} orgSlug={navOrg.slug} />}
       <ProfileLink />
     </>
   );
@@ -158,7 +201,6 @@ export function AppLayout() {
           <div className="flex items-center gap-1.5">
             <CommandPaletteButton />
             <NotificationBell />
-            <UserMenu />
           </div>
         </header>
         <main className="flex-1 px-4 py-5 md:px-8 md:py-7">

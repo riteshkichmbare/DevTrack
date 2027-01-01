@@ -11,4 +11,11 @@ export type User = {
 };
 
 export type LoginInput = { email: string; password: string };
-export type RegisterInput = { name: string; email: string; password: string };
+/** Sign up. organizationName is left out when the person joins through an invitation. */
+export type RegisterInput = {
+  firstName: string;
+  lastName: string;
+  organizationName?: string;
+  email: string;
+  password: string;
+};

@@ -19,6 +19,7 @@ import {
   setOAuthStateCookie,
 } from '../utils/authCookie.js';
 import { passwordChangedEmail, passwordResetEmail } from '../utils/emailTemplates.js';
+import { createOrganizationWithOwner } from '../utils/createOrganization.js';
 import { google, isGoogleConfigured } from '../utils/google.js';
 import { signToken } from '../utils/jwt.js';
 import { logger } from '../utils/logger.js';
@@ -68,7 +69,7 @@ function sendInBackground(message: Parameters<typeof mailer.send>[0]) {
 // --- Email + password --------------------------------------------------------------------
 
 export async function register(_req: Request, res: Response) {
-  const { name, email, password } = res.locals.validated.body as RegisterInput;
+  const { name, email, password, organizationName } = res.locals.validated.body as RegisterInput;
 
   if (await UserModel.exists({ email })) {
     throw ApiError.conflict('An account with this email already exists');
@@ -83,6 +84,18 @@ export async function register(_req: Request, res: Response) {
     // Two registrations with the same email at the same moment: the unique index catches the second.
     if (isDuplicateKeyError(err)) throw ApiError.conflict('An account with this email already exists');
     throw err;
+  }
+
+  // Sign-up with an organization name: create it with the new user as owner (and their current
+  // organization). If that fails, remove the account too, so signing up again starts clean.
+  if (organizationName) {
+    try {
+      await createOrganizationWithOwner(organizationName, user._id);
+    } catch (err) {
+      await UserModel.deleteOne({ _id: user._id }).catch(() => undefined);
+      throw err;
+    }
+    user = (await UserModel.findById(user._id))!; // picks up lastOrganization
   }
 
   setAuthCookie(res, signToken(user.id));
