@@ -92,6 +92,11 @@ export interface NotifyInput {
   project?: Types.ObjectId | string | null;
   data?: NotificationData;
   link?: string | null;
+  /**
+   * Which email setting decides whether this is emailed, instead of the type's usual one (null: never).
+   * A mention of the task's assignee or creator is emailed like the comment email they'd otherwise get.
+   */
+  emailPreference?: EmailPreference | null;
   /** A custom email instead of the standard notification email (announcements carry the whole message). */
   buildEmail?: (recipient: { email: string; name: string }, links: { link: string | null; settingsLink: string }) => EmailMessage;
 }
@@ -123,7 +128,7 @@ export async function notify(input: NotifyInput): Promise<void> {
     // The bell updates at once for anyone online.
     for (const doc of docs) emitToUser(String(doc.user), 'notification:created', { id: String(doc._id) });
 
-    const preference = EMAIL_PREFERENCE_FOR[input.type];
+    const preference = input.emailPreference !== undefined ? input.emailPreference : EMAIL_PREFERENCE_FOR[input.type];
     if (!preference || docs.length === 0) return;
 
     const users = await UserModel.find({ _id: { $in: recipientIds } }).select('name email emailNotifications');

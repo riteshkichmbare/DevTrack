@@ -24,7 +24,7 @@ import { ActivityLine } from './ActivityLine';
 import { TaskChecklist } from './TaskChecklist';
 import { CommentBody } from './CommentBody';
 import { MentionTextarea } from './MentionTextarea';
-import { toStored } from '@/lib/mentions';
+import { toStored, type Pick } from '@/lib/mentions';
 
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -422,8 +422,8 @@ type TimelineItem =
 function Comments({ orgId, projectId, taskId, readOnly, loading, error, comments, people, activity, activityTotal }: CommentsProps) {
   const addComment = useAddComment(orgId, projectId, taskId);
   const [body, setBody] = useState('');
-  /** Who each @Name in the box points to (filled as people are picked from the list). */
-  const picked = useRef(new Map<string, string>());
+  /** Who the @Names in the box point to, in the order they were picked from the list. */
+  const picked = useRef<Pick[]>([]);
   const [commentsOnly, setCommentsOnly] = useState(() => localStorage.getItem(COMMENTS_ONLY_KEY) === '1');
   const toggleCommentsOnly = () => {
     setCommentsOnly((on) => {
@@ -445,7 +445,7 @@ function Comments({ orgId, projectId, taskId, readOnly, loading, error, comments
     try {
       await addComment.mutateAsync(toStored(text, picked.current));
       setBody('');
-      picked.current = new Map();
+      picked.current = [];
     } catch (err) {
       toast.error(getErrorMessage(err));
     }
@@ -506,7 +506,7 @@ function Comments({ orgId, projectId, taskId, readOnly, loading, error, comments
             aria-label="Write a comment"
             people={people}
             onChange={setBody}
-            onPick={(person) => picked.current.set(person.name, person.userId)}
+            onPick={(person) => picked.current.push({ name: person.name, userId: person.userId })}
             onSubmit={() => void submit()}
           />
           <div className="flex items-center justify-between">

@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Types } from 'mongoose';
 import { createApp } from '../src/app.js';
 import { CommentModel } from '../src/models/comment.model.js';
 import { NotificationModel } from '../src/models/notification.model.js';
 import { mentionsToText, normalizeMentions } from '../src/utils/mentions.js';
+import { mailer } from '../src/utils/mailer.js';
 import { useTestDatabase } from './helpers/db.js';
 import { addMember, createOrg, signUp } from './helpers/users.js';
 
@@ -113,6 +114,26 @@ describe('mentions in comments', () => {
     const aliceNotes = await NotificationModel.find({ user: t0.alice.id, type: 'task_commented' });
     expect(aliceNotes).toHaveLength(1);
     expect(aliceNotes[0]!.data!.excerpt).toBe('over to @Priya');
+  });
+
+  it('a mentioned assignee still gets the comment email they had before; other mentions send none', async () => {
+    const t = await team();
+    const res = await t.alice.agent
+      .post(`${t.orgUrl}/projects/${t.project.id}/tasks`)
+      .send({ title: 'Assigned', assigneeId: t.priya.id })
+      .expect(201);
+    const url = `${t.orgUrl}/tasks/${res.body.data.task.id}/comments`;
+    const send = vi.spyOn(mailer, 'send').mockResolvedValue();
+    try {
+      await t.dev.agent.post(url).send({ body: `over to ${tag('Priya', t.priya.id)}` }).expect(201);
+      await t.dev.agent.post(t.url).send({ body: `fyi ${tag('Priya', t.priya.id)}` }).expect(201); // Priya isn't on t.task
+      await new Promise((r) => setTimeout(r, 50)); // emails go out in the background
+      const toPriya = send.mock.calls.filter(([m]) => m.to === t.priya.email);
+      expect(toPriya).toHaveLength(1);
+      expect(toPriya[0]![0].subject).toContain('Dev mentioned you on DT-2');
+    } finally {
+      send.mockRestore();
+    }
   });
 
   it('a body that grows past 5000 characters once names are filled in is rejected', async () => {

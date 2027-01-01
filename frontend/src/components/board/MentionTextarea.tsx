@@ -135,7 +135,13 @@ export function MentionTextarea({ value, onChange, people, onPick, onSubmit, cla
                 )}
               >
                 <PersonAvatar name={person.name} avatarUrl={person.avatarUrl} size="sm" />
-                <span className="truncate">{person.name}</span>
+                <span className="min-w-0">
+                  <span className="block truncate">{person.name}</span>
+                  {/* Two people with the same name: the email tells them apart. */}
+                  {options.some((o) => o !== person && o.name === person.name) && (
+                    <span className="block truncate text-xs text-muted-foreground">{person.email}</span>
+                  )}
+                </span>
               </li>
             ))
           )}

@@ -4,7 +4,7 @@ import { TaskModel, type TaskDocument } from '../models/task.model.js';
 import { UserModel } from '../models/user.model.js';
 import { ApiError } from '../utils/ApiError.js';
 import { mentionedIds, mentionsToText, normalizeMentions } from '../utils/mentions.js';
-import { notify, taskKey, taskLink } from '../utils/notify.js';
+import { notify, taskKey, taskLink, type EmailPreference } from '../utils/notify.js';
 import { emitToProject, socketIdFrom } from '../realtime/io.js';
 import { sendSuccess } from '../utils/apiResponse.js';
 import { canManageProject } from '../utils/projectPermissions.js';
@@ -72,11 +72,18 @@ const excerptOf = (body: string) => {
 };
 
 /** Notifies `userIds` that they were mentioned in a comment on the request's task. */
-async function notifyMentioned(req: Request, task: TaskDocument, userIds: string[], body: string) {
+async function notifyMentioned(
+  req: Request,
+  task: TaskDocument,
+  userIds: string[],
+  body: string,
+  emailPreference?: EmailPreference | null,
+) {
   const project = req.project!;
   await notify({
     type: 'mentioned',
     recipients: userIds,
+    emailPreference,
     actor: req.user!,
     organization: task.organization,
     task: task._id,
@@ -128,14 +135,20 @@ export async function createComment(req: Request, res: Response) {
 
   // Mentioned people hear about it as a mention; the assignee and the creator as a comment (never
   // the commenter; one notification each).
-  await notifyMentioned(req, task, userIds, body);
+  // A mentioned assignee or creator would have had the comment email: they still get it, as the mention.
+  const watchers = new Set(
+    [task.assignee, task.createdBy]
+      .map((v) => (v && typeof v === 'object' && '_id' in v ? v._id : v))
+      .filter(Boolean)
+      .map(String),
+  );
+  await notifyMentioned(req, task, userIds.filter((id) => watchers.has(id)), body, 'comments');
+  await notifyMentioned(req, task, userIds.filter((id) => !watchers.has(id)), body);
   const project = req.project!;
   const mentioned = new Set(userIds);
   await notify({
     type: 'task_commented',
-    recipients: [task.assignee, task.createdBy]
-      .map((v) => (v && typeof v === 'object' && '_id' in v ? v._id : v) as never)
-      .filter((id) => id && !mentioned.has(String(id))),
+    recipients: [...watchers].filter((id) => !mentioned.has(id)),
     actor: req.user!,
     organization: task.organization,
     task: task._id,
