@@ -4,6 +4,7 @@ import { env, isProduction } from './config/env.js';
 import { connectDatabase, disconnectDatabase } from './config/db.js';
 import { connectCache, disconnectCache } from './config/cache.js';
 import { logger } from './utils/logger.js';
+import { attachRealtime, closeRealtime } from './realtime/io.js';
 
 /**
  * In production, a URL still pointing at localhost (copied from a local .env) sends users to
@@ -25,7 +26,7 @@ async function main() {
   connectCache();
 
   const server = createServer(createApp());
-  // Socket.IO attaches to `server` here in Month 2 (see src/sockets/).
+  attachRealtime(server); // live updates over Socket.IO, same port
 
   server.listen(env.PORT, () => {
     logger.info(`DevTrack API running on http://localhost:${env.PORT}/api/v1`);
@@ -33,6 +34,7 @@ async function main() {
 
   const shutdown = async (signal: string) => {
     logger.info(`${signal} received, shutting down`);
+    await closeRealtime();
     server.close();
     await disconnectDatabase();
     await disconnectCache();
