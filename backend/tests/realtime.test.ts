@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { Types } from 'mongoose';
 import { createApp } from '../src/app.js';
+import { env } from '../src/config/env.js';
 import { attachRealtime, closeRealtime } from '../src/realtime/io.js';
 import { UserModel } from '../src/models/user.model.js';
 import { linkMentionedTasks } from '../src/utils/taskKeys.js';
@@ -34,8 +35,8 @@ afterAll(async () => {
   await new Promise((resolve) => server.close(resolve));
 });
 
-async function connect(cookie?: string) {
-  const socket = await connectSocket(port, cookie);
+async function connect(cookie?: string, origin?: string) {
+  const socket = await connectSocket(port, cookie, origin);
   open.push(socket);
   return socket;
 }
@@ -80,6 +81,16 @@ describe('realtime connection', () => {
     const user = await registerWithCookie(app, 'Reset');
     await UserModel.updateOne({ _id: user.id }, { $set: { passwordChangedAt: new Date(Date.now() + 60_000) } });
     await expect(connect(user.cookie)).rejects.toThrow();
+  });
+
+  it('rejects a browser connection from another site', async () => {
+    const user = await registerWithCookie(app, 'Victim');
+    await expect(connect(user.cookie, 'https://evil.example')).rejects.toThrow();
+  });
+
+  it('accepts a browser connection from the app itself', async () => {
+    const user = await registerWithCookie(app, 'Visitor');
+    await expect(connect(user.cookie, new URL(env.CLIENT_URL).origin)).resolves.toBeTruthy();
   });
 
   it('lets an org member join a project room', async () => {
@@ -204,6 +215,38 @@ describe('realtime events', () => {
     const next = nextEvent(t.memberSocket, 'github:changed');
     await linkMentionedTasks(new Types.ObjectId(t.orgId), 'commit', new Types.ObjectId(), [`Fix ${key}-1`]);
     expect(await next).toEqual({ projectId: t.projectId, taskIds: [task.id] });
+  });
+
+  it('a member removed from the organization is disconnected and gets no more events', async () => {
+    const t = await liveTeam();
+    const dropped = nextEvent(t.memberSocket, 'disconnect');
+    await t.asOwner('delete', `/members/${t.member.id}`).expect(200);
+    await dropped;
+    const quiet = noEvent(t.memberSocket, 'task:created', 500);
+    await t.createTask();
+    expect(await quiet).toBe(true);
+  });
+
+  it('changing the password disconnects that user\'s other sockets', async () => {
+    const t = await liveTeam();
+    const dropped = nextEvent(t.memberSocket, 'disconnect');
+    await request(app)
+      .post('/api/v1/auth/change-password')
+      .set('Cookie', t.member.cookie)
+      .send({ currentPassword: 'Secret123', newPassword: 'Secret456' })
+      .expect((r) => expect(r.status).toBeLessThan(300));
+    await dropped;
+  });
+
+  it('a join followed at once by a leave does not leave the socket in the room', async () => {
+    const t = await liveTeam();
+    t.memberSocket.emit('project:leave', t.projectId); // leave the room liveTeam joined
+    t.memberSocket.emit('project:join', t.projectId, () => {});
+    t.memberSocket.emit('project:leave', t.projectId); // arrives while the join is still checking
+    await new Promise((r) => setTimeout(r, 300));
+    const quiet = noEvent(t.memberSocket, 'task:created', 500);
+    await t.createTask();
+    expect(await quiet).toBe(true);
   });
 
   it('a socket not in the project room gets no task events', async () => {

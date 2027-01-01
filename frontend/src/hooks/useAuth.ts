@@ -37,6 +37,7 @@ export function useLogin() {
   return useMutation({
     mutationFn: authService.login,
     onSuccess: (user) => {
+      disconnectSocket(); // a fresh connection for this user, never a previous one's
       clearLoggedOutOnPurpose();
       queryClient.setQueryData(AUTH_QUERY_KEY, user);
     },
@@ -48,6 +49,7 @@ export function useRegister() {
   return useMutation({
     mutationFn: authService.register,
     onSuccess: (user) => {
+      disconnectSocket();
       clearLoggedOutOnPurpose();
       queryClient.setQueryData(AUTH_QUERY_KEY, user);
     },

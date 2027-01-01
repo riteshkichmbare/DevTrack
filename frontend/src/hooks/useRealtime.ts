@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { getSocket } from '@/lib/realtime';
+import { disconnectSocket, getSocket } from '@/lib/realtime';
 import { NOTIFICATIONS_QUERY_KEY } from '@/hooks/useNotifications';
-import { projectTasksQueryKey, taskQueryKey } from '@/hooks/useTasks';
+import { isOlderTask, projectTasksQueryKey, taskQueryKey } from '@/hooks/useTasks';
 import type { Task, TaskComment } from '@/types/task';
 
 type PublicTask = Omit<Task, 'canDelete'>;
@@ -13,8 +13,9 @@ export function useRealtime(enabled: boolean) {
   const queryClient = useQueryClient();
 
   useEffect(() => {
+    if (!enabled) return;
     const socket = getSocket();
-    if (!socket || !enabled) return;
+    if (!socket) return;
 
     const refreshBell = () => void queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_QUERY_KEY, exact: true });
     let connectedBefore = socket.connected;
@@ -29,6 +30,9 @@ export function useRealtime(enabled: boolean) {
     return () => {
       socket.off('notification:created', refreshBell);
       socket.off('connect', onConnect);
+      // Leaving the app (logged out, session expired): never reuse this connection for whoever
+      // logs in next in this tab.
+      disconnectSocket();
     };
   }, [enabled, queryClient]);
 }
@@ -39,8 +43,18 @@ function mergeTask(old: Task | undefined, incoming: PublicTask): Task {
 }
 
 function applyTaskUpdate(queryClient: QueryClient, listKey: readonly unknown[], detailKey: readonly unknown[], task: PublicTask) {
-  queryClient.setQueryData<Task[]>(listKey, (old) => old?.map((t) => (t.id === task.id ? mergeTask(t, task) : t)));
-  queryClient.setQueryData<TaskDetail>(detailKey, (old) => (old ? { ...old, task: mergeTask(old.task, task) } : old));
+  // Our own change to this task is on its way: its response is newer and will include this one.
+  // Applying the event now would briefly move the card back (e.g. to its old column).
+  const mineInFlight = queryClient.isMutating({
+    predicate: (m) => (m.state.variables as { taskId?: string } | undefined)?.taskId === task.id,
+  });
+  if (mineInFlight > 0) return;
+  queryClient.setQueryData<Task[]>(listKey, (old) =>
+    old?.map((t) => (t.id === task.id && !isOlderTask(task, t) ? mergeTask(t, task) : t)),
+  );
+  queryClient.setQueryData<TaskDetail>(detailKey, (old) =>
+    old && !isOlderTask(task, old.task) ? { ...old, task: mergeTask(old.task, task) } : old,
+  );
 }
 
 /**
@@ -63,8 +77,8 @@ export function useLiveProject(orgId: string | undefined, cacheProjectId: string
     let joinedBefore = false;
     const onConnect = () => {
       join();
-      // Back after a drop: reload the board once to pick up what changed meanwhile.
-      if (joinedBefore) void queryClient.invalidateQueries({ queryKey: listKey, exact: true });
+      // Back after a drop: reload what's on screen (board, open task, its GitHub block) once.
+      if (joinedBefore) void queryClient.invalidateQueries({ queryKey: ['organizations', orgId, 'tasks'] });
       joinedBefore = true;
     };
 

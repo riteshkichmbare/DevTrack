@@ -16,6 +16,15 @@ export const taskInsightsQueryKey = (orgId: string, projectId?: string) =>
 
 type TaskDetail = { task: Task; comments: TaskComment[] };
 
+/**
+ * True when `incoming` is an older saved state than `cached`: a slow response or a live event
+ * that arrives after a newer one must not put old data back on screen.
+ */
+export function isOlderTask(incoming: Pick<Task, 'updatedAt'>, cached: Pick<Task, 'updatedAt'> | undefined): boolean {
+  if (!cached) return false;
+  return new Date(incoming.updatedAt).getTime() < new Date(cached.updatedAt).getTime();
+}
+
 /** All tasks of one project (the board). */
 export function useProjectTasks(orgId: string, projectId: string | undefined) {
   return useQuery({
@@ -56,9 +65,13 @@ function useTaskCache(orgId: string, projectId: string) {
     listKey,
     putTask(task: Task) {
       queryClient.setQueryData<Task[]>(listKey, (old) =>
-        old?.some((t) => t.id === task.id) ? old.map((t) => (t.id === task.id ? task : t)) : [...(old ?? []), task],
+        old?.some((t) => t.id === task.id)
+          ? old.map((t) => (t.id === task.id && !isOlderTask(task, t) ? task : t))
+          : [...(old ?? []), task],
       );
-      queryClient.setQueryData<TaskDetail>(taskQueryKey(orgId, task.id), (old) => (old ? { ...old, task } : old));
+      queryClient.setQueryData<TaskDetail>(taskQueryKey(orgId, task.id), (old) =>
+        old && !isOlderTask(task, old.task) ? { ...old, task } : old,
+      );
     },
     refreshSummary() {
       void queryClient.invalidateQueries({ queryKey: taskSummaryQueryKey(orgId) });

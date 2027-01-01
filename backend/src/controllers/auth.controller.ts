@@ -1,3 +1,4 @@
+import { disconnectUser } from '../realtime/io.js';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
@@ -172,6 +173,7 @@ export async function changePassword(req: Request, res: Response) {
   setAuthCookie(res, signToken(user.id));
   sendInBackground(passwordChangedEmail(user.email, user.name));
   sendSuccess(res, { message: 'Your password has been changed. Other devices have been logged out.' });
+  disconnectUser(user.id); // old sessions' live connections; this tab reconnects with the new cookie
 }
 
 /**
@@ -235,6 +237,7 @@ export async function deleteMe(req: Request, res: Response) {
   logger.info(`Account deleted: ${String(user._id)} (${orgsToDelete.length} organization(s) removed)`);
   clearAuthCookie(res);
   sendSuccess(res, null);
+  disconnectUser(String(user._id));
 }
 
 // --- Forgot / reset password -------------------------------------------------------------
@@ -282,6 +285,7 @@ export async function resetPassword(_req: Request, res: Response) {
   clearAuthCookie(res);
   sendInBackground(passwordChangedEmail(user.email, user.name));
   sendSuccess(res, { message: 'Your password has been reset. You can now log in.' });
+  disconnectUser(user.id);
 }
 
 // --- Continue with Google ----------------------------------------------------------------

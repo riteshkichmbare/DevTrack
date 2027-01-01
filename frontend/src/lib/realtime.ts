@@ -16,11 +16,19 @@ function apiOrigin(): string {
 
 export function getSocket(): Socket | null {
   if (mocksEnabled) return null;
-  socket ??= io(apiOrigin(), { withCredentials: true, autoConnect: false, transports: ['websocket', 'polling'] });
+  if (!socket) {
+    const created = io(apiOrigin(), { withCredentials: true, autoConnect: false, transports: ['websocket', 'polling'] });
+    // The server drops us when our access changes (removed from an organization, password
+    // changed). Reconnect: the handshake and room checks run again with the current cookie.
+    created.on('disconnect', (reason) => {
+      if (reason === 'io server disconnect') created.connect();
+    });
+    socket = created;
+  }
   return socket;
 }
 
-/** On logout: the next getSocket() opens a fresh connection with the new user's cookie. */
+/** On logout, login, or leaving the app: the next getSocket() opens a fresh connection with the new user's cookie. */
 export function disconnectSocket(): void {
   socket?.removeAllListeners();
   socket?.disconnect();

@@ -17,12 +17,12 @@ export async function registerWithCookie(app: Express, name: string) {
 }
 
 /** Opens a socket to the test server; resolves once connected, rejects if the server refuses it. */
-export function connectSocket(port: number, cookie?: string): Promise<ClientSocket> {
+export function connectSocket(port: number, cookie?: string, origin?: string): Promise<ClientSocket> {
   return new Promise((resolve, reject) => {
     const socket = connectClient(`http://localhost:${port}`, {
       transports: ['websocket'],
       reconnection: false,
-      extraHeaders: cookie ? { Cookie: cookie } : {},
+      extraHeaders: { ...(cookie ? { Cookie: cookie } : {}), ...(origin ? { Origin: origin } : {}) },
     });
     socket.once('connect', () => resolve(socket));
     socket.once('connect_error', (err) => {

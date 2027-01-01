@@ -21,7 +21,17 @@ const userRoom = (userId: string) => `user:${userId}`;
 const projectRoom = (projectId: string) => `project:${projectId}`;
 
 export function attachRealtime(server: HttpServer): Server {
-  io = new Server(server, { cors: { origin: env.CLIENT_URL, credentials: true } });
+  const appOrigin = new URL(env.CLIENT_URL).origin;
+  io = new Server(server, {
+    cors: { origin: env.CLIENT_URL, credentials: true },
+    // CORS doesn't apply to WebSockets, and the auth cookie is sent cross-site in production, so
+    // a page on another site could open a socket as the visitor. Browsers always send Origin:
+    // only our own site may connect. (Server-side clients send no Origin and can't borrow a cookie.)
+    allowRequest: (req, callback) => {
+      const origin = req.headers.origin;
+      callback(null, !origin || origin === appOrigin);
+    },
+  });
 
   io.use((socket, next) => {
     const cookies = parseCookie(socket.handshake.headers.cookie ?? '');
@@ -37,15 +47,20 @@ export function attachRealtime(server: HttpServer): Server {
   io.on('connection', (socket) => {
     const userId = socket.data.userId as string;
     void socket.join(userRoom(userId));
+    // Projects this socket currently wants: a leave that arrives while a join is still being
+    // checked must win, or the socket would be left in the old room.
+    const wanted = new Set<string>();
 
     socket.on('project:join', async (projectId: unknown, ack?: (answer: { ok: boolean }) => void) => {
       const reply = typeof ack === 'function' ? ack : () => {};
       try {
         if (typeof projectId !== 'string' || !isValidObjectId(projectId)) return reply({ ok: false });
+        wanted.add(projectId);
         const project = await ProjectModel.findById(projectId).select('organization');
         if (!project) return reply({ ok: false });
         const member = await MembershipModel.exists({ user: userId, organization: project.organization });
         if (!member) return reply({ ok: false });
+        if (!wanted.has(projectId)) return reply({ ok: false }); // left while we were checking
         await socket.join(projectRoom(projectId));
         reply({ ok: true });
       } catch (err) {
@@ -55,7 +70,9 @@ export function attachRealtime(server: HttpServer): Server {
     });
 
     socket.on('project:leave', (projectId: unknown) => {
-      if (typeof projectId === 'string') void socket.leave(projectRoom(projectId));
+      if (typeof projectId !== 'string') return;
+      wanted.delete(projectId);
+      void socket.leave(projectRoom(projectId));
     });
   });
 
@@ -78,6 +95,15 @@ export function emitToProject(projectId: string, event: string, payload: object,
 
 export function emitToUser(userId: string, event: string, payload: object): void {
   io?.to(userRoom(userId)).emit(event, payload);
+}
+
+/**
+ * Drops every live connection of a user: after they lose access (removed from an organization,
+ * password changed, account deleted). The app reconnects by itself, and the handshake and room
+ * checks run again, so only what they may still see comes back.
+ */
+export function disconnectUser(userId: string): void {
+  io?.in(userRoom(userId)).disconnectSockets(true);
 }
 
 /** The browser sends its socket id with each request, so its own change isn't echoed back to it. */
