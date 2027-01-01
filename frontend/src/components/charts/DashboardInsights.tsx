@@ -6,7 +6,8 @@ import { useTaskInsights } from '@/hooks/useTasks';
 import { PRIORITY_COLOR, PRIORITY_LABELS, STATUS_COLOR, STATUS_LABELS } from '@/lib/tasks';
 import { cn } from '@/lib/utils';
 import { TASK_PRIORITIES, TASK_STATUSES } from '@/types/task';
-import { AreaTrend, BarList, DonutChart, SegmentedBar } from './Charts';
+import type { Project } from '@/types/project';
+import { AreaTrend, BarList, DonutChart, Gauge, SegmentedBar } from './Charts';
 import { ProjectProgressCard } from './ProjectProgressCard';
 
 export function ChartCard({
@@ -39,9 +40,9 @@ const Empty = ({ children }: { children: ReactNode }) => (
   <p className="rounded-xl border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">{children}</p>
 );
 
-/** The dashboard's charts, for every active project in the organization. */
-export function DashboardInsights({ orgId }: { orgId: string }) {
-  const { data, isLoading, error } = useTaskInsights(orgId);
+/** The dashboard's charts: for every active project in the organization, or just the one picked. */
+export function DashboardInsights({ orgId, project }: { orgId: string; project?: Pick<Project, 'id' | 'name'> }) {
+  const { data, isLoading, error } = useTaskInsights(orgId, project?.id);
 
   if (error) return null; // the summary cards above already show a load error
   if (isLoading || !data) {
@@ -59,7 +60,13 @@ export function DashboardInsights({ orgId }: { orgId: string }) {
   return (
     <section aria-label="Charts" className="flex flex-col gap-4">
       <div className="stagger-in grid gap-4 lg:grid-cols-3">
-        <ProjectProgressCard orgId={orgId} projects={data.projectCompletion} />
+        {project ? (
+          <ChartCard title="Progress" description={`Share of ${project.name}'s tasks that are done.`}>
+            <Gauge value={data.projectCompletion[0]?.completed ?? 0} total={data.projectCompletion[0]?.total ?? 0} caption="tasks done" />
+          </ChartCard>
+        ) : (
+          <ProjectProgressCard orgId={orgId} projects={data.projectCompletion} />
+        )}
 
         <ChartCard title="Tasks by status" description="Where every task stands right now.">
           {totalTasks > 0 ? (
@@ -77,7 +84,9 @@ export function DashboardInsights({ orgId }: { orgId: string }) {
           description={
             data.workloadPeople > data.workload.length
               ? `Open tasks per person: top ${data.workload.length} of ${formatCount(data.workloadPeople)} people.`
-              : 'Open tasks per person.'
+              : project
+                ? 'Open tasks per person in this project.'
+                : 'Open tasks per person.'
           }
         >
           {people.length > 0 ? <BarList items={people} /> : <Empty>No open tasks. Nice work.</Empty>}

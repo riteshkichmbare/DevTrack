@@ -1,7 +1,22 @@
 import { useEffect, useState } from 'react';
-import { Link, NavLink, useLocation, useMatch } from 'react-router-dom';
+import { Link, NavLink, useLocation, useMatch, useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
 import { AnimatedOutlet, RouteProgress } from '@/components/PageTransition';
-import { ChevronDown, FolderKanban, LayoutDashboard, Menu, Settings, SquareKanban, Users } from 'lucide-react';
+import {
+  Bell,
+  ChevronDown,
+  ChevronsUpDown,
+  FolderKanban,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Palette,
+  Settings,
+  ShieldCheck,
+  SquareKanban,
+  UserRound,
+  Users,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
@@ -13,7 +28,15 @@ import { OrgSwitcher } from '@/components/OrgSwitcher';
 import { useProjects } from '@/hooks/useProjects';
 import { useOrganizations } from '@/hooks/useOrganizations';
 import { boardPath, orgPath } from '@/lib/paths';
-import { useAuth } from '@/hooks/useAuth';
+import { useAuth, useLogout } from '@/hooks/useAuth';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { initials } from '@/lib/initials';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { solidTone } from '@/lib/colors';
@@ -105,29 +128,76 @@ function SidebarBoards({ orgId, orgSlug }: { orgId: string; orgSlug: string }) {
   );
 }
 
-/** Pinned to the bottom of the sidebar: you, linking to My profile (details, personalization, security). */
-function ProfileLink() {
+const PROFILE_SECTIONS = [
+  { tab: null, label: 'My profile', icon: UserRound },
+  { tab: 'personalization', label: 'Personalization', icon: Palette },
+  { tab: 'notifications', label: 'Notifications', icon: Bell },
+  { tab: 'security', label: 'Security', icon: ShieldCheck },
+] as const;
+
+/**
+ * Pinned to the bottom of the sidebar: you. Opens a menu with the sections of My profile and
+ * Log out. Highlighted while you are on My profile.
+ */
+function ProfileMenu() {
   const { user } = useAuth();
+  const logoutMutation = useLogout();
+  const navigate = useNavigate();
+  const onProfile = useMatch('/app/settings/profile');
   if (!user) return null;
+
+  const logOut = () =>
+    logoutMutation.mutate(undefined, {
+      onSuccess: () => toast.success('Logged out'),
+      onSettled: () => navigate('/login', { replace: true }),
+    });
+
   return (
-    <NavLink
-      to="/app/settings/profile"
-      className={({ isActive }) =>
-        cn(
-          'mt-auto flex items-center gap-2.5 rounded-md px-2 py-1.5 transition-colors',
-          isActive ? 'bg-sidebar-accent' : 'hover:bg-sidebar-accent/70',
-        )
-      }
-    >
-      <Avatar className="size-6">
-        {user.avatarUrl && <AvatarImage src={user.avatarUrl} alt="" />}
-        <AvatarFallback className="bg-muted text-[0.65rem] font-medium">{initials(user.name)}</AvatarFallback>
-      </Avatar>
-      <span className="flex min-w-0 flex-col leading-tight">
-        <span className="truncate text-sm font-medium">{user.name}</span>
-        <span className="truncate text-xs text-muted-foreground">My profile</span>
-      </span>
-    </NavLink>
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        className={cn(
+          'mt-auto flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-sidebar-accent',
+          onProfile ? 'bg-sidebar-accent' : 'hover:bg-sidebar-accent/70',
+        )}
+        aria-label="Open profile menu"
+      >
+        <Avatar className="size-7">
+          {user.avatarUrl && <AvatarImage src={user.avatarUrl} alt="" />}
+          <AvatarFallback className="bg-muted text-[0.65rem] font-medium">{initials(user.name)}</AvatarFallback>
+        </Avatar>
+        <span className="flex min-w-0 flex-1 flex-col leading-tight">
+          <span className="truncate text-sm font-medium">{user.name}</span>
+          <span className="truncate text-xs text-muted-foreground">{user.email}</span>
+        </span>
+        <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="top" align="start" sideOffset={6} className="w-(--radix-dropdown-menu-trigger-width) min-w-56">
+        <DropdownMenuLabel className="flex items-center gap-2.5 py-2">
+          <Avatar className="size-8">
+            {user.avatarUrl && <AvatarImage src={user.avatarUrl} alt="" />}
+            <AvatarFallback className="bg-muted text-xs font-medium">{initials(user.name)}</AvatarFallback>
+          </Avatar>
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate font-medium">{user.name}</span>
+            <span className="truncate text-xs font-normal text-muted-foreground">{user.email}</span>
+          </span>
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        {PROFILE_SECTIONS.map(({ tab, label, icon: Icon }) => (
+          <DropdownMenuItem key={label} asChild>
+            <Link to={tab ? `/app/settings/profile?tab=${tab}` : '/app/settings/profile'}>
+              <Icon />
+              {label}
+            </Link>
+          </DropdownMenuItem>
+        ))}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem variant="destructive" onSelect={logOut} disabled={logoutMutation.isPending}>
+          <LogOut />
+          Log out
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -162,7 +232,7 @@ function SidebarContent({ org }: { org: { id: string; slug: string } | undefined
         ))}
       </nav>
       {navOrg && <SidebarBoards orgId={navOrg.id} orgSlug={navOrg.slug} />}
-      <ProfileLink />
+      <ProfileMenu />
     </>
   );
 }
