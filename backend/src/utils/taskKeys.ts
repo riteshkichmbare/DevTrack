@@ -3,6 +3,7 @@ import { ProjectModel } from '../models/project.model.js';
 import { TaskModel } from '../models/task.model.js';
 import { TaskLinkModel, type TaskLinkKind } from '../models/taskLink.model.js';
 import { emitToProject } from '../realtime/io.js';
+import { recordActivity } from './activity.js';
 
 /**
  * A task key like WEB-12 inside free text: a project key (2-6 letters/digits, starting with a
@@ -43,6 +44,8 @@ export async function linkMentionedTasks(
   kind: TaskLinkKind,
   target: Types.ObjectId,
   texts: (string | null | undefined)[],
+  /** How the commit or pull request reads in a task's history: "PR #12 Fix navbar", "commit a1b2c3d". */
+  label?: string,
 ): Promise<string[]> {
   const refs = extractTaskKeys(...texts);
   if (refs.length === 0) return [];
@@ -61,7 +64,7 @@ export async function linkMentionedTasks(
   }).select('_id project number');
   if (tasks.length === 0) return [];
 
-  await TaskLinkModel.bulkWrite(
+  const written = await TaskLinkModel.bulkWrite(
     tasks.map((task) => ({
       updateOne: {
         filter: { task: task._id, kind, target },
@@ -71,6 +74,15 @@ export async function linkMentionedTasks(
     })),
     { ordered: false },
   );
+
+  // New links only (a pull request is re-checked on every event): one history line each.
+  const inserted = new Set(Object.values(written.upsertedIds ?? {}).map(String));
+  if (label && inserted.size > 0) {
+    const newLinks = await TaskLinkModel.find({ _id: { $in: [...inserted] } }).select('task project');
+    await recordActivity(
+      newLinks.map((l) => ({ organization, project: l.project, task: l.task, actor: null, type: 'github_linked' as const, to: label })),
+    );
+  }
 
   // Anyone with those tasks open sees the new commit or pull request state.
   const idsByProject = new Map<string, string[]>();

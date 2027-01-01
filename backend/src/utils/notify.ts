@@ -25,7 +25,7 @@ const EMAIL_PREFERENCE_FOR: Record<NotificationType, EmailPreference | null> = {
   announcement: 'announcements',
 };
 
-const STATUS_LABELS: Record<TaskStatus, string> = {
+export const STATUS_LABELS: Record<TaskStatus, string> = {
   backlog: 'Backlog',
   todo: 'To Do',
   in_progress: 'In Progress',

@@ -2,7 +2,10 @@ import { notify, taskKey, taskLink } from '../utils/notify.js';
 import { emitToProject, socketIdFrom } from '../realtime/io.js';
 import type { Request, Response } from 'express';
 import type { Types } from 'mongoose';
+import { ActivityModel } from '../models/activity.model.js';
 import { CommentModel } from '../models/comment.model.js';
+import { UserModel } from '../models/user.model.js';
+import { recordActivity, taskActivity, taskChanges, type TaskSnapshot } from '../utils/activity.js';
 import { ProjectModel, type ProjectDocument } from '../models/project.model.js';
 import { TASK_STATUSES, TaskModel, type TaskDocument, type TaskStatus } from '../models/task.model.js';
 import { ApiError } from '../utils/ApiError.js';
@@ -76,6 +79,46 @@ export function taskToResponse(task: TaskDocument, project: ProjectDocument, req
     ...taskToPublic(task, project),
     canDelete: canDeleteTask(req.membership!.role, req.user!._id, project, { createdBy: idOf(task.createdBy) }),
   };
+}
+
+/** The fields whose changes go into the task's history, as display text. */
+function snapshot(task: TaskDocument, assigneeName: string | null): TaskSnapshot {
+  return {
+    status: task.status,
+    assigneeName,
+    priority: task.priority,
+    dueDate: toDay(task.dueDate),
+    title: task.title,
+    labels: [...task.labels],
+    description: task.description ?? '',
+  };
+}
+
+/** Names for the people in the history, looked up only when the assignee changed. */
+async function namesOf(...ids: (string | null)[]): Promise<Map<string, string>> {
+  const wanted = [...new Set(ids.filter((id): id is string => Boolean(id)))];
+  if (wanted.length === 0) return new Map();
+  const users = await UserModel.find({ _id: { $in: wanted } }).select('name');
+  return new Map(users.map((u) => [String(u._id), u.name]));
+}
+
+/** Records what changed between `before` and the saved task. */
+async function recordChanges(req: Request, task: TaskDocument, before: ReturnType<typeof snapshotInputs>) {
+  const afterAssignee = refId(task.assignee);
+  const names = before.assigneeId !== afterAssignee ? await namesOf(before.assigneeId, afterAssignee) : new Map<string, string>();
+  const name = (id: string | null) => (id ? (names.get(id) ?? 'a former member') : null);
+  const from = { ...before.snapshot, assigneeName: before.assigneeId === afterAssignee ? null : name(before.assigneeId) };
+  const to = snapshot(task, before.assigneeId === afterAssignee ? null : name(afterAssignee));
+  const changes = taskChanges(from, to);
+  await recordActivity(
+    changes.map((c) => ({ organization: task.organization, project: task.project, task: task._id, actor: req.user!, ...c })),
+    socketIdFrom(req),
+  );
+}
+
+/** Taken before applying changes; the assignee name is looked up later only if it changed. */
+function snapshotInputs(task: TaskDocument) {
+  return { assigneeId: refId(task.assignee), snapshot: snapshot(task, null) };
 }
 
 /** The id in a ref that may or may not be populated. */
@@ -276,6 +319,7 @@ export async function createTask(req: Request, res: Response) {
   if (task.assignee) await notify({ type: 'task_assigned', recipients: [task.assignee], ...taskNotice(req, task) });
   await respondWithTask(res, req, task, 201);
   broadcastTask(req, task, 'task:created');
+  await recordActivity([{ organization: task.organization, project: task.project, task: task._id, actor: req.user!, type: 'created' }], socketIdFrom(req));
 }
 
 /** GET /tasks/:taskId: the task and all its comments, oldest first. */
@@ -290,6 +334,7 @@ export async function getTask(req: Request, res: Response) {
   sendSuccess(res, {
     task: taskToResponse(task, req.project!, req),
     comments: comments.map((c) => commentToResponse(c, req)),
+    ...(await taskActivity(task._id)),
   });
 }
 
@@ -304,6 +349,7 @@ export async function updateTask(req: Request, res: Response) {
   const task = req.task!;
   const previousAssignee = refId(task.assignee);
   const previousStatus = task.status;
+  const before = snapshotInputs(task);
 
   if (input.title !== undefined) task.title = input.title;
   if (input.description !== undefined) task.description = input.description;
@@ -343,6 +389,7 @@ export async function updateTask(req: Request, res: Response) {
   }
   await respondWithTask(res, req, task);
   broadcastTask(req, task, 'task:updated', renumbered);
+  await recordChanges(req, task, before);
 }
 
 /** POST /tasks/:taskId/move: like a PATCH drag, but the server works out the position from the neighbours. */
@@ -350,6 +397,7 @@ export async function moveTask(req: Request, res: Response) {
   const input = res.locals.validated.body as MoveTaskInput;
   const task = req.task!;
   const previousStatus = task.status;
+  const before = snapshotInputs(task);
 
   let renumbered = false;
   let position = await dropPosition(task, input);
@@ -372,6 +420,7 @@ export async function moveTask(req: Request, res: Response) {
   }
   await respondWithTask(res, req, task);
   broadcastTask(req, task, 'task:updated', renumbered);
+  await recordChanges(req, task, before);
 }
 
 /** DELETE /tasks/:taskId (its creator or a manager). Its number is not reused. */
@@ -383,6 +432,7 @@ export async function deleteTask(req: Request, res: Response) {
 
   await runInTransaction(async (session) => {
     await CommentModel.deleteMany({ task: task._id }, { session });
+    await ActivityModel.deleteMany({ task: task._id }, { session });
     await TaskModel.deleteOne({ _id: task._id, organization: task.organization }, { session });
   });
   sendSuccess(res, null);
