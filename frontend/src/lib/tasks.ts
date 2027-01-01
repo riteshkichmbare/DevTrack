@@ -43,6 +43,19 @@ export const PRIORITY_LABELS: Record<TaskPriority, string> = {
   urgent: 'Urgent',
 };
 
+/**
+ * Average points per finished week, counted from the first week anything was completed with points.
+ * The last entry is this (unfinished) week and is left out. Null until there is a finished week to
+ * average, so a team that just started estimating doesn't see a misleadingly low number.
+ */
+export function averageVelocity(weeks: { points: number }[]): number | null {
+  const finished = weeks.slice(0, -1);
+  const first = finished.findIndex((w) => w.points > 0);
+  if (first === -1) return null;
+  const counted = finished.slice(first);
+  return Math.round(counted.reduce((n, w) => n + w.points, 0) / counted.length);
+}
+
 /** "1 point", "5 points". */
 export function pointsLabel(points: number): string {
   return `${points} ${points === 1 ? 'point' : 'points'}`;

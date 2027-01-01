@@ -3,7 +3,7 @@ import { formatCount } from '@/lib/format';
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { DashboardChartsSkeleton } from '@/components/PageSkeletons';
 import { useTaskInsights } from '@/hooks/useTasks';
-import { PRIORITY_COLOR, PRIORITY_LABELS, STATUS_COLOR, STATUS_LABELS } from '@/lib/tasks';
+import { averageVelocity, PRIORITY_COLOR, PRIORITY_LABELS, STATUS_COLOR, STATUS_LABELS } from '@/lib/tasks';
 import { cn } from '@/lib/utils';
 import { TASK_PRIORITIES, TASK_STATUSES } from '@/types/task';
 import { AreaTrend, BarList, ColumnChart, DonutChart, Gauge, SegmentedBar } from './Charts';
@@ -60,7 +60,7 @@ export function DashboardInsights({ orgId }: { orgId: string }) {
   ];
   const completedRecently = data.completedByDay.reduce((n, d) => n + d.count, 0);
   const { velocity, estimates } = data;
-  const averageVelocity = Math.round(velocity.reduce((n, w) => n + w.points, 0) / Math.max(velocity.length, 1));
+  const average = averageVelocity(velocity);
 
   return (
     <section aria-label="Charts" className="flex flex-col gap-4">
@@ -121,8 +121,8 @@ export function DashboardInsights({ orgId }: { orgId: string }) {
           className="lg:col-span-2"
           title="Velocity"
           description={
-            estimates.everEstimated
-              ? `Story points completed per week. Average ${formatCount(averageVelocity)} over the last ${velocity.length} weeks.`
+            estimates.everEstimated && average !== null
+              ? `Story points completed per week. Average ${formatCount(average)} a week.`
               : 'Story points completed per week.'
           }
         >
