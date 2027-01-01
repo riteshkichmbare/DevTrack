@@ -18,6 +18,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { initials } from '@/lib/initials';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { solidTone } from '@/lib/colors';
+import { useRealtime } from '@/hooks/useRealtime';
 
 const linkClass = ({ isActive }: { isActive: boolean }) =>
   cn(
@@ -131,6 +132,8 @@ export function AppLayout() {
   const currentOrg = orgs?.find((o) => o.slug === orgSlug);
   const { pathname } = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
+  const { isLoggedIn } = useAuth();
+  useRealtime(isLoggedIn); // live notifications and the connection project pages use
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // Close the phone menu after following a link, and start each new page at the top.

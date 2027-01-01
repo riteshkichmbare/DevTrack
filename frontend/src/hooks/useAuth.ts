@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as authService from '@/services/auth';
 import { ApiRequestError } from '@/services/api';
 import { clearLastOrgId } from '@/lib/lastOrg';
+import { disconnectSocket } from '@/lib/realtime';
 import { clearLoggedOutOnPurpose, markLoggedOutOnPurpose } from '@/lib/authRedirect';
 
 export const AUTH_QUERY_KEY = ['auth', 'me'] as const;
@@ -58,6 +59,7 @@ export function useLogout() {
   return useMutation({
     mutationFn: authService.logout,
     onSettled: () => {
+      disconnectSocket();
       markLoggedOutOnPurpose();
       queryClient.setQueryData(AUTH_QUERY_KEY, null);
       queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'auth' });
@@ -72,6 +74,7 @@ export function useDeleteAccount() {
   return useMutation({
     mutationFn: authService.deleteAccount,
     onSuccess: () => {
+      disconnectSocket();
       markLoggedOutOnPurpose();
       queryClient.setQueryData(AUTH_QUERY_KEY, null);
       queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'auth' });

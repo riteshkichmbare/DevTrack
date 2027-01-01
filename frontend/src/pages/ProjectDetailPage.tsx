@@ -20,6 +20,7 @@ import { useProject } from '@/hooks/useProjects';
 import { getErrorMessage } from '@/lib/errors';
 import { canDeleteProject } from '@/lib/permissions';
 import { ApiRequestError } from '@/services/api';
+import { useLiveProject } from '@/hooks/useRealtime';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 
@@ -27,6 +28,7 @@ export function ProjectDetailPage() {
   const { org, orgId, orgSlug } = useCurrentOrg();
   const projectId = useProjectIdParam();
   const { data: project, isLoading, error } = useProject(orgId!, projectId);
+  useLiveProject(orgId, projectId, project?.id);
   const [announceOpen, setAnnounceOpen] = useState(false);
   const backLink = orgPath(orgSlug, 'projects');
 

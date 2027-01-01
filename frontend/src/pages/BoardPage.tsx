@@ -36,6 +36,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useCurrentOrg } from '@/hooks/useCurrentOrg';
 import { useProject } from '@/hooks/useProjects';
 import { useProjectTasks, useUpdateTask } from '@/hooks/useTasks';
+import { useLiveProject } from '@/hooks/useRealtime';
 import { hasFilters, matchesFilters, readFilters, withFilter, withoutFilters } from '@/lib/boardFilters';
 import { getErrorMessage } from '@/lib/errors';
 import { toneColor } from '@/lib/colors';
@@ -73,6 +74,7 @@ export function BoardPage() {
   const updateTask = useUpdateTask(orgId!, projectId ?? '');
   const project = projectQuery.data;
   const tasks = tasksQuery.data;
+  useLiveProject(orgId, projectId, project?.id); // teammates' changes appear without a refresh
 
   const [quickAddColumn, setQuickAddColumn] = useState<TaskStatus | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);

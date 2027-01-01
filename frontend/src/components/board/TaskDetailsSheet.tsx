@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Loader2, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -262,10 +262,23 @@ function DueDateField({ dueDate, overdue, readOnly, onSave }: { dueDate: string 
   );
 }
 
+/**
+ * A text box's draft that follows the saved value (a teammate's live edit, or our own save)
+ * only while we haven't typed anything different: unsaved typing is never overwritten.
+ */
+function useSyncedDraft(saved: string) {
+  const [value, setValue] = useState(saved);
+  const lastSaved = useRef(saved);
+  useEffect(() => {
+    setValue((draft) => (draft === lastSaved.current ? saved : draft));
+    lastSaved.current = saved;
+  }, [saved]);
+  return [value, setValue] as const;
+}
+
 /** Title: edit in place, save on Enter or when leaving the field. */
 function TitleField({ title, readOnly, onSave }: { title: string; readOnly: boolean; onSave: (title: string) => void }) {
-  const [value, setValue] = useState(title);
-  useEffect(() => setValue(title), [title]);
+  const [value, setValue] = useSyncedDraft(title);
 
   const commit = () => {
     const next = value.trim();
@@ -296,8 +309,7 @@ function TitleField({ title, readOnly, onSave }: { title: string; readOnly: bool
 }
 
 function DescriptionField({ description, readOnly, onSave }: { description: string; readOnly: boolean; onSave: (d: string) => void }) {
-  const [value, setValue] = useState(description);
-  useEffect(() => setValue(description), [description]);
+  const [value, setValue] = useSyncedDraft(description);
 
   return (
     <div className="flex flex-col gap-2">
