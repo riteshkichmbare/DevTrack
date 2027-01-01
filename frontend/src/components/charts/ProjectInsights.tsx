@@ -1,6 +1,6 @@
 import { ProjectChartsSkeleton } from '@/components/PageSkeletons';
 import { useTaskInsights } from '@/hooks/useTasks';
-import { STATUS_COLOR, STATUS_LABELS } from '@/lib/tasks';
+import { STATUS_COLOR, STATUS_LABELS, workloadItems } from '@/lib/tasks';
 import { TASK_STATUSES } from '@/types/task';
 import { toneColor } from '@/lib/colors';
 import { BarList, ColumnChart, Gauge } from './Charts';
@@ -18,10 +18,7 @@ export function ProjectInsights({ orgId, projectId }: { orgId: string; projectId
   const progress = data.projectCompletion[0] ?? { total: 0, completed: 0, key: '' };
   if (progress.total === 0) return null; // nothing to chart yet; the board invites the first task
 
-  const people = [
-    ...data.workload.map((w) => ({ id: w.userId, label: w.name, value: w.open })),
-    ...(data.unassignedOpen > 0 ? [{ id: 'unassigned', label: 'Unassigned', value: data.unassignedOpen, muted: true }] : []),
-  ];
+  const people = workloadItems(data);
 
   return (
     <section aria-label="Project charts" className="stagger-in grid gap-4 md:grid-cols-2 xl:grid-cols-[18rem_1fr_18rem]">

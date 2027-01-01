@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import { CommentModel, type CommentDocument } from '../models/comment.model.js';
+import { MembershipModel } from '../models/membership.model.js';
 import { TaskModel, type TaskDocument } from '../models/task.model.js';
 import { UserModel } from '../models/user.model.js';
 import { ApiError } from '../utils/ApiError.js';
@@ -136,12 +137,13 @@ export async function createComment(req: Request, res: Response) {
   // Mentioned people hear about it as a mention; the assignee and the creator as a comment (never
   // the commenter; one notification each).
   // A mentioned assignee or creator would have had the comment email: they still get it, as the mention.
-  const watchers = new Set(
-    [task.assignee, task.createdBy]
-      .map((v) => (v && typeof v === 'object' && '_id' in v ? v._id : v))
-      .filter(Boolean)
-      .map(String),
-  );
+  // The creator stays on a task after leaving the organization: only current members are told.
+  const candidates = [task.assignee, task.createdBy]
+    .map((v) => (v && typeof v === 'object' && '_id' in v ? v._id : v))
+    .filter(Boolean)
+    .map(String);
+  const members = await MembershipModel.find({ organization: task.organization, user: { $in: candidates } }).distinct('user');
+  const watchers = new Set(members.map(String));
   await notifyMentioned(req, task, userIds.filter((id) => watchers.has(id)), body, 'comments');
   await notifyMentioned(req, task, userIds.filter((id) => !watchers.has(id)), body);
   const project = req.project!;

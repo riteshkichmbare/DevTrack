@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, useLocation, useMatch, useNavigate } from 'react-router-dom';
-import { toast } from 'sonner';
+import { useEffect, useId, useRef, useState } from 'react';
+import { Link, NavLink, useLocation, useMatch } from 'react-router-dom';
 import { AnimatedOutlet, RouteProgress } from '@/components/PageTransition';
 import {
   Bell,
@@ -28,7 +27,7 @@ import { OrgSwitcher } from '@/components/OrgSwitcher';
 import { useProjects } from '@/hooks/useProjects';
 import { useOrganizations } from '@/hooks/useOrganizations';
 import { boardPath, orgPath } from '@/lib/paths';
-import { useAuth, useLogout } from '@/hooks/useAuth';
+import { useAuth, useLogOutAndLeave } from '@/hooks/useAuth';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -71,6 +70,8 @@ function SidebarBoards({ orgId, orgSlug }: { orgId: string; orgSlug: string }) {
   const { data } = useProjects(orgId, { status: 'active', mine: false });
   const [open, setOpen] = useState(readBoardsOpen);
   const onBoard = useMatch('/app/:orgSlug/projects/:key/board');
+  // The sidebar is drawn twice (desktop and the phone drawer): each copy needs its own id.
+  const listId = useId();
   if (!data || data.length === 0) return null;
   const shown = data.slice(0, MAX_SIDEBAR_PROJECTS);
 
@@ -91,7 +92,7 @@ function SidebarBoards({ orgId, orgSlug }: { orgId: string; orgSlug: string }) {
         type="button"
         onClick={toggle}
         aria-expanded={open}
-        aria-controls="sidebar-boards-list"
+        aria-controls={listId}
         className={cn(
           'flex h-[1.9rem] w-full items-center gap-2.5 rounded-md px-2 font-medium transition-colors',
           !open && onBoard
@@ -105,7 +106,7 @@ function SidebarBoards({ orgId, orgSlug }: { orgId: string; orgSlug: string }) {
         <ChevronDown className={cn('size-3.5 transition-transform duration-200', open && 'rotate-180')} aria-hidden />
       </button>
       <div
-        id="sidebar-boards-list"
+        id={listId}
         className={cn('grid transition-[grid-template-rows] duration-200 ease-out', open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]')}
         inert={!open}
       >
@@ -142,16 +143,9 @@ const PROFILE_SECTIONS = [
  */
 function ProfileMenu() {
   const { user } = useAuth();
-  const logoutMutation = useLogout();
-  const navigate = useNavigate();
+  const { logOut, isPending: loggingOut } = useLogOutAndLeave();
   const onProfile = useMatch('/app/settings/profile');
   if (!user) return null;
-
-  const logOut = () =>
-    logoutMutation.mutate(undefined, {
-      onSuccess: () => toast.success('Logged out'),
-      onSettled: () => navigate('/login', { replace: true }),
-    });
 
   return (
     <DropdownMenu>
@@ -193,7 +187,7 @@ function ProfileMenu() {
           </DropdownMenuItem>
         ))}
         <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" onSelect={logOut} disabled={logoutMutation.isPending}>
+        <DropdownMenuItem variant="destructive" onSelect={logOut} disabled={loggingOut}>
           <LogOut />
           Log out
         </DropdownMenuItem>

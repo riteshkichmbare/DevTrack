@@ -11,7 +11,9 @@ export function ProtectedRoute() {
   if (isLoading) return <FullPageLoader />;
   if (!isLoggedIn) {
     // Remember the page only when the visitor was sent here, not after clicking "Log out".
-    const state = isLoggedOutOnPurpose() ? undefined : { from: location.pathname };
+    // The whole address, so an emailed link like …/board?task=WEB-12 opens the task after logging in.
+    const from = location.pathname + location.search + location.hash;
+    const state = isLoggedOutOnPurpose() ? undefined : { from };
     return <Navigate to="/login" replace state={state} />;
   }
   return <Outlet />;

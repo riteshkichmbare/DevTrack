@@ -1,9 +1,13 @@
 import type { ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { formatCount } from '@/lib/format';
+import { Button } from '@/components/ui/button';
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { DashboardChartsSkeleton } from '@/components/PageSkeletons';
+import { useCurrentOrg } from '@/hooks/useCurrentOrg';
 import { useTaskInsights } from '@/hooks/useTasks';
-import { averageVelocity, PRIORITY_COLOR, PRIORITY_LABELS, STATUS_COLOR, STATUS_LABELS } from '@/lib/tasks';
+import { boardPath } from '@/lib/paths';
+import { averageVelocity, workloadItems, PRIORITY_COLOR, PRIORITY_LABELS, STATUS_COLOR, STATUS_LABELS } from '@/lib/tasks';
 import { cn } from '@/lib/utils';
 import { TASK_PRIORITIES, TASK_STATUSES } from '@/types/task';
 import type { Project } from '@/types/project';
@@ -45,7 +49,8 @@ const Empty = ({ children }: { children: ReactNode }) => (
 );
 
 /** The dashboard's charts: for every active project in the organization, or just the one picked. */
-export function DashboardInsights({ orgId, project }: { orgId: string; project?: Pick<Project, 'id' | 'name'> }) {
+export function DashboardInsights({ orgId, project }: { orgId: string; project?: Pick<Project, 'id' | 'name' | 'key'> }) {
+  const { orgSlug } = useCurrentOrg();
   const { data, isLoading, error } = useTaskInsights(orgId, project?.id);
 
   if (error) return null; // the summary cards above already show a load error
@@ -53,12 +58,23 @@ export function DashboardInsights({ orgId, project }: { orgId: string; project?:
     return <DashboardChartsSkeleton />;
   }
 
+  // A picked project with no tasks at all: point to its board instead of a page of empty charts.
+  if (project && (data.projectCompletion[0]?.total ?? 0) === 0) {
+    return (
+      <Card>
+        <CardContent className="flex flex-wrap items-center justify-between gap-3 text-sm">
+          <span>{project.name} has no tasks yet. Add one on its board to see charts here.</span>
+          <Button asChild size="sm">
+            <Link to={boardPath(orgSlug, project.key)}>Open board</Link>
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
+
   const totalTasks = TASK_STATUSES.reduce((n, s) => n + data.byStatus[s], 0);
   const openTotal = TASK_PRIORITIES.reduce((n, p) => n + data.openByPriority[p], 0);
-  const people = [
-    ...data.workload.map((w) => ({ id: w.userId, label: w.name, value: w.open })),
-    ...(data.unassignedOpen > 0 ? [{ id: 'unassigned', label: 'Unassigned', value: data.unassignedOpen, muted: true }] : []),
-  ];
+  const people = workloadItems(data);
   const completedRecently = data.completedByDay.reduce((n, d) => n + d.count, 0);
   const { velocity, estimates } = data;
   const average = averageVelocity(velocity);

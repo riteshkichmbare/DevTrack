@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation } from '@tanstack/react-query';
@@ -30,7 +30,7 @@ import { EmailNotificationsCard } from '@/components/EmailNotificationsCard';
 import { PersonalizationCard } from '@/components/PersonalizationCard';
 import { FieldError } from '@/components/FieldError';
 import { FormError } from '@/components/FormError';
-import { useAuth, useLogout, useUpdateProfile } from '@/hooks/useAuth';
+import { useAuth, useLogOutAndLeave, useUpdateProfile } from '@/hooks/useAuth';
 import { useOrganizations } from '@/hooks/useOrganizations';
 import { useTaskSummaries } from '@/hooks/useTasks';
 import { CountUp } from '@/components/CountUp';
@@ -358,7 +358,7 @@ function OrganizationsCard() {
 }
 
 function SecurityCard({ email, hasPassword }: { email: string; hasPassword: boolean }) {
-  const logoutMutation = useLogout();
+  const { logOut, isPending: loggingOut } = useLogOutAndLeave();
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
   // Google-only accounts have no current password to confirm: email them a link to set one.
@@ -367,13 +367,6 @@ function SecurityCard({ email, hasPassword }: { email: string; hasPassword: bool
     onSuccess: () => toast.success('Check your inbox', { description: `We sent a link to set a password to ${email}.` }),
     onError: (err) => toast.error(getErrorMessage(err)),
   });
-  const navigate = useNavigate();
-
-  const logOut = () =>
-    logoutMutation.mutate(undefined, {
-      onSuccess: () => toast.success('Logged out'),
-      onSettled: () => navigate('/login', { replace: true }),
-    });
 
   return (
     <>
@@ -414,8 +407,8 @@ function SecurityCard({ email, hasPassword }: { email: string; hasPassword: bool
               <p className="font-medium">Log out</p>
               <p className="text-sm text-muted-foreground">End your session on this device.</p>
             </div>
-            <Button variant="outline" onClick={logOut} disabled={logoutMutation.isPending}>
-              {logoutMutation.isPending && <Loader2 className="animate-spin" />}
+            <Button variant="outline" onClick={logOut} disabled={loggingOut}>
+              {loggingOut && <Loader2 className="animate-spin" />}
               Log out
             </Button>
           </div>

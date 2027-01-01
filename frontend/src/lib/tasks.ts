@@ -1,4 +1,4 @@
-import type { Task, TaskPriority, TaskStatus } from '@/types/task';
+import type { Task, TaskInsights, TaskPriority, TaskStatus } from '@/types/task';
 
 export const STATUS_LABELS: Record<TaskStatus, string> = {
   backlog: 'Backlog',
@@ -48,6 +48,14 @@ export const PRIORITY_LABELS: Record<TaskPriority, string> = {
  * The last entry is this (unfinished) week and is left out. Null until there is a finished week to
  * average, so a team that just started estimating doesn't see a misleadingly low number.
  */
+/** Open tasks per person for a bar list, with unassigned work last and muted. */
+export function workloadItems(data: Pick<TaskInsights, 'workload' | 'unassignedOpen'>) {
+  return [
+    ...data.workload.map((w) => ({ id: w.userId, label: w.name, value: w.open })),
+    ...(data.unassignedOpen > 0 ? [{ id: 'unassigned', label: 'Unassigned', value: data.unassignedOpen, muted: true }] : []),
+  ];
+}
+
 export function averageVelocity(weeks: { points: number }[]): number | null {
   const finished = weeks.slice(0, -1);
   const first = finished.findIndex((w) => w.points > 0);

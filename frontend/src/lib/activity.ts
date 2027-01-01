@@ -33,7 +33,7 @@ export function activitySentence(a: TaskActivity): string {
       return `completed ${quoted(a.to)}`;
     case 'points':
       if (!a.to) return 'cleared the estimate';
-      return a.from ? `changed the estimate from ${a.from} to ${pointsLabel(Number(a.to))}` : `set the estimate to ${pointsLabel(Number(a.to))}`;
+      return a.from ? `changed the estimate from ${pointsLabel(Number(a.from))} to ${pointsLabel(Number(a.to))}` : `set the estimate to ${pointsLabel(Number(a.to))}`;
   }
 }
 

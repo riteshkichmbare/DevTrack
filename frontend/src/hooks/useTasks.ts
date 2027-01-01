@@ -14,6 +14,17 @@ export const taskSummaryQueryKey = (orgId: string) => [...tasksRoot(orgId), 'sum
 export const taskInsightsQueryKey = (orgId: string, projectId?: string) =>
   [...tasksRoot(orgId), 'insights', projectId ?? 'all'] as const;
 
+/**
+ * Deletes that are still waiting out their Undo window, sent at once if the page is closed.
+ * Until then the task stays on the server, so nothing may put it back on the board: not a
+ * reloaded list, and not the late answer to an edit made just before the delete.
+ */
+const pendingDeletes = new Map<string, () => void>();
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => {
+    for (const flush of [...pendingDeletes.values()]) flush();
+  });
+}
 
 /**
  * True when `incoming` is an older saved state than `cached`: a slow response or a live event
@@ -38,7 +49,7 @@ export function isTaskMutation(m: Mutation<unknown, unknown, unknown, unknown>, 
 export function useProjectTasks(orgId: string, projectId: string | undefined) {
   return useQuery({
     queryKey: projectTasksQueryKey(orgId, projectId ?? ''),
-    queryFn: () => taskService.listProjectTasks(orgId, projectId!),
+    queryFn: async () => (await taskService.listProjectTasks(orgId, projectId!)).filter((t) => !pendingDeletes.has(t.id)),
     enabled: Boolean(projectId),
   });
 }
@@ -73,6 +84,7 @@ function useTaskCache(orgId: string, projectId: string) {
     queryClient,
     listKey,
     putTask(task: Task) {
+      if (pendingDeletes.has(task.id)) return;
       queryClient.setQueryData<Task[]>(listKey, (old) =>
         old?.some((t) => t.id === task.id)
           ? old.map((t) => (t.id === task.id && !isOlderTask(task, t) ? task : t))
@@ -166,14 +178,6 @@ export function useDeleteTask(orgId: string, projectId: string) {
   });
 }
 
-/** Deletes that are still waiting out their Undo window, sent at once if the page is closed. */
-const pendingDeletes = new Map<string, () => void>();
-if (typeof window !== 'undefined') {
-  window.addEventListener('pagehide', () => {
-    for (const flush of [...pendingDeletes.values()]) flush();
-  });
-}
-
 /**
  * Deletes a task with an Undo toast instead of a confirmation: the task leaves the board at once,
  * and the server delete is only sent when the toast closes without Undo.
@@ -196,6 +200,7 @@ export function useDeleteTaskWithUndo(orgId: string, projectId: string) {
         taskService
           .deleteTask(orgId, task.id, keepalive)
           .then(() => {
+            queryClient.setQueryData<Task[]>(listKey, (old) => old?.filter((t) => t.id !== task.id));
             queryClient.removeQueries({ queryKey: taskQueryKey(orgId, task.id) });
             cache.refreshSummary();
           })

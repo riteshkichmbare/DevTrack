@@ -148,10 +148,9 @@ function ChecklistRow({ item, readOnly, onToggle, onRename, onDelete }: RowProps
       e.preventDefault();
       commit();
     }
-    if (e.key === 'Escape') {
-      e.stopPropagation(); // keep the panel open
-      setEditing(false);
-    }
+    // Escape cancels the edit. The pop-up stays open because the input is marked data-keeps-escape:
+    // the dialog listens for Escape before this handler runs, so stopPropagation can't help.
+    if (e.key === 'Escape') setEditing(false);
   };
 
   return (
@@ -189,6 +188,7 @@ function ChecklistRow({ item, readOnly, onToggle, onRename, onDelete }: RowProps
           value={value}
           maxLength={300}
           aria-label="Edit checklist item"
+          data-keeps-escape="true"
           className="h-7 flex-1"
           onChange={(e) => setValue(e.target.value)}
           onBlur={commit}

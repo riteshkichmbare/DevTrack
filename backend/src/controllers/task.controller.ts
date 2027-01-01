@@ -2,7 +2,6 @@ import { notify, taskKey, taskLink } from '../utils/notify.js';
 import { emitToProject, socketIdFrom } from '../realtime/io.js';
 import type { Request, Response } from 'express';
 import type { Types } from 'mongoose';
-import { ActivityModel } from '../models/activity.model.js';
 import { CommentModel } from '../models/comment.model.js';
 import { UserModel } from '../models/user.model.js';
 import { recordActivity, taskActivity, taskChanges, type TaskSnapshot } from '../utils/activity.js';
@@ -14,6 +13,7 @@ import { sendSuccess } from '../utils/apiResponse.js';
 import { canDeleteTask, isProjectMember } from '../utils/projectPermissions.js';
 import { PUBLIC_USER_FIELDS, toPersonOrNull } from '../utils/publicUser.js';
 import { MIN_GAP, POSITION_GAP, positionAtEnd, positionBetween } from '../utils/taskPosition.js';
+import { deleteTaskContent } from '../utils/taskCleanup.js';
 import { runInTransaction } from '../utils/transaction.js';
 import {
   TASK_KEY_PATTERN,
@@ -166,6 +166,10 @@ function taskNotice(req: Request, task: TaskDocument) {
 }
 
 export async function respondWithTask(res: Response, req: Request, task: TaskDocument, status = 200) {
+  // Checklist items and the comment count change through their own atomic updates, so the task
+  // loaded at the start of this request may be older than the database: send what is stored now.
+  const stored = await TaskModel.findById(task._id).select('checklist commentCount').lean();
+  if (stored) task.set({ checklist: stored.checklist, commentCount: stored.commentCount });
   await task.populate(TASK_POPULATE);
   sendSuccess(res, { task: taskToResponse(task, req.project!, req) }, status);
 }
@@ -347,13 +351,14 @@ export async function createTask(req: Request, res: Response) {
   broadcastTask(req, task, 'task:created');
 }
 
-/** GET /tasks/:taskId: the task and all its comments, oldest first. */
+/** GET /tasks/:taskId: the task and its latest 1000 comments, oldest first. */
 export async function getTask(req: Request, res: Response) {
   const task = req.task!;
   const comments = await CommentModel.find({ task: task._id, organization: req.organization!._id })
-    .sort({ _id: 1 })
+    .sort({ _id: -1 })
     .limit(1000)
     .populate({ path: 'author', select: PUBLIC_USER_FIELDS });
+  comments.reverse();
 
   await task.populate(TASK_POPULATE);
   sendSuccess(res, {
@@ -458,11 +463,7 @@ export async function deleteTask(req: Request, res: Response) {
     throw ApiError.forbidden("Only the task's creator, owners, admins and the project lead can delete it");
   }
 
-  await runInTransaction(async (session) => {
-    await CommentModel.deleteMany({ task: task._id }, { session });
-    await ActivityModel.deleteMany({ task: task._id }, { session });
-    await TaskModel.deleteOne({ _id: task._id, organization: task.organization }, { session });
-  });
+  await runInTransaction((session) => deleteTaskContent(task._id, session));
   sendSuccess(res, null);
   emitToProject(String(task.project), 'task:deleted', { projectId: String(task.project), taskId: String(task._id) }, socketIdFrom(req));
 }

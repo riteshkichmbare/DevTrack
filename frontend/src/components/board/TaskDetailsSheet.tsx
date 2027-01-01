@@ -19,9 +19,6 @@ import { cn } from '@/lib/utils';
 import { ApiRequestError } from '@/services/api';
 import type { ProjectPerson } from '@/types/project';
 import { TASK_POINTS, TASK_PRIORITIES, TASK_STATUSES, type Task, type TaskActivity, type TaskPoints, type UpdateTaskInput } from '@/types/task';
-
-/** The Select's value for "not estimated" (a Select item can't have an empty value). */
-const NO_ESTIMATE = 'none';
 import { AssigneePicker } from './AssigneePicker';
 import { ActivityLine } from './ActivityLine';
 import { TaskChecklist } from './TaskChecklist';
@@ -30,6 +27,9 @@ import { MentionTextarea } from './MentionTextarea';
 import { toStored, type Pick } from '@/lib/mentions';
 import { PriorityIcon } from './PriorityIcon';
 import { solidTone } from '@/lib/colors';
+
+/** The Select's value for "not estimated" (a Select item can't have an empty value). */
+const NO_ESTIMATE = 'none';
 
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const dateOnly = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' });
@@ -52,8 +52,14 @@ type Props = {
  * saves as soon as it changes.
  */
 export function TaskDetailsSheet({ orgId, projectId, taskId, boardTask, people, readOnly, onClose }: Props) {
+  // Fields save when they lose focus. Closing unmounts them without a blur, so blur first:
+  // a description typed just before Esc or a click outside is saved, not lost.
+  const close = () => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    onClose();
+  };
   return (
-    <Dialog open={Boolean(taskId)} onOpenChange={(open) => !open && onClose()}>
+    <Dialog open={Boolean(taskId)} onOpenChange={(open) => !open && close()}>
       <DialogContent
         showCloseButton={false}
         overlayClassName="bg-black/40 backdrop-blur-md supports-backdrop-filter:backdrop-blur-md"
@@ -64,7 +70,7 @@ export function TaskDetailsSheet({ orgId, projectId, taskId, boardTask, people, 
           e.preventDefault();
           (e.currentTarget as HTMLElement).focus();
         }}
-        // A control that uses Escape itself (the @mention list) keeps the pop-up open.
+        // A control that uses Escape itself (the @mention list, undoing a title or checklist edit) keeps the pop-up open.
         onEscapeKeyDown={(e) => {
           if ((e.target as HTMLElement | null)?.closest?.('[data-keeps-escape="true"]')) e.preventDefault();
         }}
@@ -85,7 +91,7 @@ export function TaskDetailsSheet({ orgId, projectId, taskId, boardTask, people, 
             boardTask={boardTask}
             people={people}
             readOnly={readOnly}
-            onClose={onClose}
+            onClose={close}
           />
         )}
       </DialogContent>
@@ -176,74 +182,48 @@ function TaskDetails({ orgId, projectId, taskId, boardTask, people, readOnly, on
         <DialogTitle className={cn(editing && 'sr-only', 'mt-3 text-2xl leading-snug font-semibold break-words')}>{task.title}</DialogTitle>
         {editing && (
           <div className="mt-3">
-            <TitleField title={task.title} readOnly={false} onSave={(title) => save({ title })} />
+            <TitleField title={task.title} onSave={(title) => save({ title })} />
           </div>
         )}
 
         {/* Properties: chips to read, or a grid of fields while editing. */}
         {editing ? (
           <div className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="task-status" className="text-xs text-muted-foreground">Status</Label>
-              <Select value={task.status} onValueChange={(status) => save({ status: status as Task['status'] })}>
-                <SelectTrigger id="task-status" size="sm" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {TASK_STATUSES.map((s) => (
-                    <SelectItem key={s} value={s}>
-                      <span className={cn('size-2 rounded-full', STATUS_DOT[s])} aria-hidden />
-                      {STATUS_LABELS[s]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="task-priority" className="text-xs text-muted-foreground">Priority</Label>
-              <Select value={task.priority} onValueChange={(priority) => save({ priority: priority as Task['priority'] })}>
-                <SelectTrigger id="task-priority" size="sm" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {TASK_PRIORITIES.map((p) => (
-                    <SelectItem key={p} value={p}>
-                      {PRIORITY_LABELS[p]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="task-points" className="text-xs text-muted-foreground">Estimate</Label>
-              <Select
-                value={task.points ? String(task.points) : NO_ESTIMATE}
-                onValueChange={(value) => save({ points: value === NO_ESTIMATE ? null : (Number(value) as TaskPoints) })}
-              >
-                <SelectTrigger id="task-points" size="sm" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NO_ESTIMATE}>No estimate</SelectItem>
-                  {TASK_POINTS.map((n) => (
-                    <SelectItem key={n} value={String(n)}>
-                      {pointsLabel(n)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="task-assignee" className="text-xs text-muted-foreground">Assignee</Label>
+            <Field label="Status" htmlFor="task-status">
+              <EnumSelect
+                id="task-status"
+                value={task.status}
+                options={TASK_STATUSES}
+                label={(s) => (
+                  <>
+                    <span className={cn('size-2 rounded-full', STATUS_DOT[s])} aria-hidden />
+                    {STATUS_LABELS[s]}
+                  </>
+                )}
+                onChange={(status) => save({ status })}
+              />
+            </Field>
+            <Field label="Priority" htmlFor="task-priority">
+              <EnumSelect id="task-priority" value={task.priority} options={TASK_PRIORITIES} label={(p) => PRIORITY_LABELS[p]} onChange={(priority) => save({ priority })} />
+            </Field>
+            <Field label="Estimate" htmlFor="task-points">
+              <EnumSelect
+                id="task-points"
+                value={task.points ? (String(task.points) as `${TaskPoints}`) : NO_ESTIMATE}
+                options={[NO_ESTIMATE, ...TASK_POINTS.map((n) => String(n) as `${TaskPoints}`)]}
+                label={(v) => (v === NO_ESTIMATE ? 'No estimate' : pointsLabel(Number(v) as TaskPoints))}
+                onChange={(v) => save({ points: v === NO_ESTIMATE ? null : (Number(v) as TaskPoints) })}
+              />
+            </Field>
+            <Field label="Assignee" htmlFor="task-assignee">
               <AssigneePicker id="task-assignee" people={people} value={task.assignee} onChange={(assigneeId) => save({ assigneeId })} />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="task-due" className="text-xs text-muted-foreground">Due date</Label>
-              <DueDateField dueDate={task.dueDate} overdue={overdue} readOnly={false} onSave={(dueDate) => save({ dueDate })} />
-            </div>
+            </Field>
+            <Field label="Due date" htmlFor="task-due">
+              <DueDateField dueDate={task.dueDate} overdue={overdue} onSave={(dueDate) => save({ dueDate })} />
+            </Field>
             <div className="flex flex-col gap-1.5 sm:col-span-2">
               <span className="text-xs text-muted-foreground" id="task-labels-label">Labels</span>
-              <LabelsField labels={task.labels} readOnly={false} onSave={(labels) => save({ labels })} />
+              <LabelsField labels={task.labels} onSave={(labels) => save({ labels })} />
             </div>
           </div>
         ) : (
@@ -317,7 +297,7 @@ function TaskDetails({ orgId, projectId, taskId, boardTask, people, readOnly, on
         {tab === 'overview' ? (
           <>
             {editing ? (
-              <DescriptionField description={task.description} readOnly={false} onSave={(description) => save({ description })} />
+              <DescriptionField description={task.description} onSave={(description) => save({ description })} />
             ) : (
               <section className="flex flex-col gap-2">
                 <h3 className="text-sm font-medium">Description</h3>
@@ -375,11 +355,53 @@ function Chip({ className, children }: { className?: string; children: ReactNode
   return <span className={cn('flex h-7 items-center gap-1.5 rounded-full border bg-card px-2.5 text-xs font-medium', className)}>{children}</span>;
 }
 
+/** A labelled field in the edit grid. */
+function Field({ label, htmlFor, children }: { label: string; htmlFor: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={htmlFor} className="text-xs text-muted-foreground">
+        {label}
+      </Label>
+      {children}
+    </div>
+  );
+}
+
+/** A Select over a fixed list of string values, each shown by `label`. */
+function EnumSelect<T extends string>({
+  id,
+  value,
+  options,
+  label,
+  onChange,
+}: {
+  id: string;
+  value: T;
+  options: readonly T[];
+  label: (value: T) => ReactNode;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <Select value={value} onValueChange={(v) => onChange(v as T)}>
+      <SelectTrigger id={id} size="sm" className="w-full">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((o) => (
+          <SelectItem key={o} value={o}>
+            {label(o)}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
 /**
  * Native date input (works with keyboard, mouse and phones). Typing a year passes through values
  * like 0002 and 0020, so only complete, sensible dates are saved, or whatever is there on leaving.
  */
-function DueDateField({ dueDate, overdue, readOnly, onSave }: { dueDate: string | null; overdue: boolean; readOnly: boolean; onSave: (d: string | null) => void }) {
+function DueDateField({ dueDate, overdue, onSave }: { dueDate: string | null; overdue: boolean; onSave: (d: string | null) => void }) {
   const [value, setValue] = useState(dueDate ?? '');
   useEffect(() => setValue(dueDate ?? ''), [dueDate]);
 
@@ -401,7 +423,6 @@ function DueDateField({ dueDate, overdue, readOnly, onSave }: { dueDate: string 
         max="2100-12-31"
         className={cn('h-8', overdue && 'text-red-600 dark:text-red-400')}
         value={value}
-        disabled={readOnly}
         onChange={(e) => {
           setValue(e.target.value);
           if (!e.target.value || plausible(e.target.value)) commit(e.target.value);
@@ -409,7 +430,7 @@ function DueDateField({ dueDate, overdue, readOnly, onSave }: { dueDate: string 
         onBlur={() => (value === '' || plausible(value) ? commit(value) : setValue(dueDate ?? ''))}
         aria-describedby={overdue ? 'task-due-overdue' : undefined}
       />
-      {dueDate && !readOnly && (
+      {dueDate && (
         <Button variant="ghost" size="icon-sm" aria-label="Clear due date" onClick={() => onSave(null)}>
           <X />
         </Button>
@@ -433,7 +454,7 @@ function useSyncedDraft(saved: string) {
 }
 
 /** Title: edit in place, save on Enter or when leaving the field. */
-function TitleField({ title, readOnly, onSave }: { title: string; readOnly: boolean; onSave: (title: string) => void }) {
+function TitleField({ title, onSave }: { title: string; onSave: (title: string) => void }) {
   const [value, setValue] = useSyncedDraft(title);
 
   const commit = () => {
@@ -442,11 +463,10 @@ function TitleField({ title, readOnly, onSave }: { title: string; readOnly: bool
     if (next !== title) onSave(next);
   };
 
-  if (readOnly) return <p className="text-lg font-semibold break-words">{title}</p>;
-
   return (
     <Textarea
       aria-label="Task title"
+      data-keeps-escape="true"
       rows={1}
       maxLength={200}
       value={value}
@@ -457,45 +477,44 @@ function TitleField({ title, readOnly, onSave }: { title: string; readOnly: bool
           e.preventDefault();
           e.currentTarget.blur();
         }
-        if (e.key === 'Escape') setValue(title);
+        if (e.key === 'Escape') setValue(title); // undo the edit; the pop-up stays open
       }}
       className="min-h-0 resize-none border-transparent px-2 text-lg font-semibold shadow-none hover:border-input focus-visible:border-ring"
     />
   );
 }
 
-function DescriptionField({ description, readOnly, onSave }: { description: string; readOnly: boolean; onSave: (d: string) => void }) {
+function DescriptionField({ description, onSave }: { description: string; onSave: (d: string) => void }) {
   const [value, setValue] = useSyncedDraft(description);
 
   return (
     <div className="flex flex-col gap-2">
       <Label htmlFor="task-description">Description</Label>
-      {readOnly ? (
-        <p className="text-sm whitespace-pre-line text-muted-foreground">{description || 'No description.'}</p>
-      ) : (
-        <Textarea
-          id="task-description"
-          rows={5}
-          maxLength={10_000}
-          value={value}
-          placeholder="Add more detail…"
-          onChange={(e) => setValue(e.target.value)}
-          onBlur={() => value !== description && onSave(value)}
-        />
-      )}
+      <Textarea
+        id="task-description"
+        rows={5}
+        maxLength={10_000}
+        value={value}
+        placeholder="Add more detail…"
+        onChange={(e) => setValue(e.target.value)}
+        onBlur={() => value !== description && onSave(value)}
+      />
     </div>
   );
 }
 
 /** Labels as chips: type and press Enter (or comma) to add, × to remove. */
-function LabelsField({ labels, readOnly, onSave }: { labels: string[]; readOnly: boolean; onSave: (labels: string[]) => void }) {
+function LabelsField({ labels, onSave }: { labels: string[]; onSave: (labels: string[]) => void }) {
   const [draft, setDraft] = useState('');
 
   const add = () => {
     const label = draft.trim().slice(0, 30);
     setDraft('');
     if (!label || labels.some((l) => l.toLowerCase() === label.toLowerCase())) return;
-    if (labels.length >= 10) return toast.error('A task can have at most 10 labels');
+    if (labels.length >= 10) {
+      toast.error('A task can have at most 10 labels');
+      return;
+    }
     onSave([...labels, label]);
   };
 
@@ -504,38 +523,32 @@ function LabelsField({ labels, readOnly, onSave }: { labels: string[]; readOnly:
       {labels.map((label) => (
         <span key={label} className="flex items-center gap-1 rounded bg-muted py-0.5 pr-1 pl-2 text-xs">
           {label}
-          {!readOnly && (
-            <button
-              type="button"
-              className="rounded p-0.5 hover:bg-background"
-              aria-label={`Remove label ${label}`}
-              onClick={() => onSave(labels.filter((l) => l !== label))}
-            >
-              <X className="size-3" />
-            </button>
-          )}
+          <button
+            type="button"
+            className="rounded p-0.5 hover:bg-background"
+            aria-label={`Remove label ${label}`}
+            onClick={() => onSave(labels.filter((l) => l !== label))}
+          >
+            <X className="size-3" />
+          </button>
         </span>
       ))}
-      {readOnly ? (
-        labels.length === 0 && <span className="text-muted-foreground">None</span>
-      ) : (
-        <Input
-          value={draft}
-          maxLength={30}
-          onChange={(e) => setDraft(e.target.value.replace(',', ''))}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ',') {
-              e.preventDefault();
-              add();
-            }
-            if (e.key === 'Backspace' && !draft && labels.length) onSave(labels.slice(0, -1));
-          }}
-          onBlur={() => draft.trim() && add()}
-          placeholder={labels.length ? 'Add…' : 'Add a label'}
-          aria-label="Add a label"
-          className="h-7 w-28 text-xs"
-        />
-      )}
+      <Input
+        value={draft}
+        maxLength={30}
+        onChange={(e) => setDraft(e.target.value.replaceAll(',', ''))}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ',') {
+            e.preventDefault();
+            add();
+          }
+          if (e.key === 'Backspace' && !draft && labels.length) onSave(labels.slice(0, -1));
+        }}
+        onBlur={() => draft.trim() && add()}
+        placeholder={labels.length ? 'Add…' : 'Add a label'}
+        aria-label="Add a label"
+        className="h-7 w-28 text-xs"
+      />
     </div>
   );
 }
@@ -556,6 +569,23 @@ type CommentsProps = {
 
 const COMMENTS_ONLY_KEY = 'devtrack-activity-comments-only';
 
+/** The "Comments only" choice, remembered in this browser. Blocked storage just forgets it. */
+function readCommentsOnly(): boolean {
+  try {
+    return localStorage.getItem(COMMENTS_ONLY_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function saveCommentsOnly(on: boolean) {
+  try {
+    localStorage.setItem(COMMENTS_ONLY_KEY, on ? '1' : '0');
+  } catch {
+    // storage blocked: the choice lasts until the pop-up closes
+  }
+}
+
 type TimelineItem =
   | { kind: 'comment'; at: number; comment: NonNullable<CommentsProps['comments']>[number] }
   | { kind: 'activity'; at: number; entry: TaskActivity };
@@ -566,12 +596,10 @@ function Comments({ orgId, projectId, taskId, readOnly, loading, error, comments
   const [body, setBody] = useState('');
   /** Who the @Names in the box point to, in the order they were picked from the list. */
   const picked = useRef<Pick[]>([]);
-  const [commentsOnly, setCommentsOnly] = useState(() => localStorage.getItem(COMMENTS_ONLY_KEY) === '1');
+  const [commentsOnly, setCommentsOnly] = useState(readCommentsOnly);
   const toggleCommentsOnly = () => {
-    setCommentsOnly((on) => {
-      localStorage.setItem(COMMENTS_ONLY_KEY, on ? '0' : '1');
-      return !on;
-    });
+    saveCommentsOnly(!commentsOnly);
+    setCommentsOnly(!commentsOnly);
   };
 
   const history = activity ?? [];
@@ -583,10 +611,12 @@ function Comments({ orgId, projectId, taskId, readOnly, loading, error, comments
 
   const submit = async () => {
     const text = body.trim();
-    if (!text) return;
+    // Ctrl + Enter skips the disabled button, so check here too: one comment per send.
+    if (!text || addComment.isPending) return;
     try {
       await addComment.mutateAsync(toStored(text, picked.current));
-      setBody('');
+      // Only clear what was sent: anything typed while it was sending stays.
+      setBody((current) => (current.trim() === text ? '' : current));
       picked.current = [];
     } catch (err) {
       toast.error(getErrorMessage(err));
@@ -598,7 +628,6 @@ function Comments({ orgId, projectId, taskId, readOnly, loading, error, comments
       <div className="flex items-center justify-between gap-3">
         <h3 id="task-comments-heading" className="text-sm font-medium">
           Activity
-          {comments?.length ? <span className="ml-1.5 font-normal text-muted-foreground">{comments.length} {comments.length === 1 ? "comment" : "comments"}</span> : null}
         </h3>
         <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground select-none">
           <input type="checkbox" checked={commentsOnly} onChange={toggleCommentsOnly} className="size-3.5 accent-[var(--primary)]" />

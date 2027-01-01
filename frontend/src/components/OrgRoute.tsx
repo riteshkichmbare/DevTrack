@@ -42,5 +42,7 @@ export function OrgRoute() {
     );
   }
 
-  return <Outlet />;
+  // Keyed by organization: switching remounts the pages, so no search, filter or picked project
+  // carries over from the organization you just left.
+  return <Outlet key={org.id} />;
 }
