@@ -41,6 +41,31 @@ export type TaskComment = {
   createdAt: string;
 };
 
+export type TaskActivityType =
+  | 'created'
+  | 'status'
+  | 'assignee'
+  | 'priority'
+  | 'due_date'
+  | 'title'
+  | 'labels'
+  | 'description'
+  | 'github_linked'
+  | 'pr_merged';
+
+/** One line of a task's history. `from`/`to` are display text saved at the time. */
+export type TaskActivity = {
+  id: string;
+  type: TaskActivityType;
+  from: string | null;
+  to: string | null;
+  /** null: GitHub. userId is null when the person has since left. */
+  actor: { userId: string | null; name: string; avatarUrl: string | null } | null;
+  createdAt: string;
+};
+
+export type TaskDetail = { task: Task; comments: TaskComment[]; activity: TaskActivity[]; activityTotal: number };
+
 export type CreateTaskInput = {
   title: string;
   status?: TaskStatus;

@@ -6,6 +6,7 @@ import type {
   TaskInsights,
   TaskSearchResult,
   TaskSummary,
+  TaskDetail,
   UpdateTaskInput,
 } from '@/types/task';
 
@@ -25,8 +26,8 @@ export async function createTask(orgId: string, projectId: string, input: Create
   return data.task;
 }
 
-export async function getTask(orgId: string, taskId: string): Promise<{ task: Task; comments: TaskComment[] }> {
-  return api<{ task: Task; comments: TaskComment[] }>(taskPath(orgId, taskId));
+export async function getTask(orgId: string, taskId: string): Promise<TaskDetail> {
+  return api<TaskDetail>(taskPath(orgId, taskId));
 }
 
 export async function updateTask(orgId: string, taskId: string, input: UpdateTaskInput): Promise<Task> {

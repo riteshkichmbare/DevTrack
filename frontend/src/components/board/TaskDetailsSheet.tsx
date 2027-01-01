@@ -18,8 +18,9 @@ import { isOverdue, PRIORITY_LABELS, STATUS_DOT, STATUS_LABELS, timeAgo } from '
 import { cn } from '@/lib/utils';
 import { ApiRequestError } from '@/services/api';
 import type { ProjectPerson } from '@/types/project';
-import { TASK_PRIORITIES, TASK_STATUSES, type Task, type UpdateTaskInput } from '@/types/task';
+import { TASK_PRIORITIES, TASK_STATUSES, type Task, type TaskActivity, type UpdateTaskInput } from '@/types/task';
 import { AssigneePicker } from './AssigneePicker';
+import { ActivityLine } from './ActivityLine';
 
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -40,7 +41,7 @@ export function TaskDetailsSheet({ orgId, projectId, taskId, boardTask, people, 
   return (
     <Sheet open={Boolean(taskId)} onOpenChange={(open) => !open && onClose()}>
       <SheetContent
-        className="w-full gap-0 overflow-y-auto sm:max-w-xl"
+        className="w-full gap-0 overflow-y-auto data-[side=right]:w-full sm:max-w-xl"
         aria-describedby={undefined}
         // Clicking a toast (such as Undo) must not close the panel.
         onPointerDownOutside={(e) => {
@@ -190,6 +191,8 @@ function TaskDetails({ orgId, projectId, taskId, boardTask, people, readOnly, on
           loading={detail.isLoading}
           error={detail.error}
           comments={detail.data?.comments}
+          activity={detail.data?.activity}
+          activityTotal={detail.data?.activityTotal}
         />
 
         <footer className="flex flex-wrap items-center justify-between gap-3 border-t pt-4 text-xs text-muted-foreground">
@@ -392,11 +395,34 @@ type CommentsProps = {
   loading: boolean;
   error: unknown;
   comments: { id: string; author: ProjectPerson; body: string; createdAt: string }[] | undefined;
+  activity: TaskActivity[] | undefined;
+  activityTotal: number | undefined;
 };
 
-function Comments({ orgId, projectId, taskId, readOnly, loading, error, comments }: CommentsProps) {
+const COMMENTS_ONLY_KEY = 'devtrack-activity-comments-only';
+
+type TimelineItem =
+  | { kind: 'comment'; at: number; comment: NonNullable<CommentsProps['comments']>[number] }
+  | { kind: 'activity'; at: number; entry: TaskActivity };
+
+/** Comments and history in one timeline, oldest first; optionally comments only. */
+function Comments({ orgId, projectId, taskId, readOnly, loading, error, comments, activity, activityTotal }: CommentsProps) {
   const addComment = useAddComment(orgId, projectId, taskId);
   const [body, setBody] = useState('');
+  const [commentsOnly, setCommentsOnly] = useState(() => localStorage.getItem(COMMENTS_ONLY_KEY) === '1');
+  const toggleCommentsOnly = () => {
+    setCommentsOnly((on) => {
+      localStorage.setItem(COMMENTS_ONLY_KEY, on ? '0' : '1');
+      return !on;
+    });
+  };
+
+  const history = activity ?? [];
+  const items: TimelineItem[] = [
+    ...(comments ?? []).map((c) => ({ kind: 'comment' as const, at: new Date(c.createdAt).getTime(), comment: c })),
+    ...(commentsOnly ? [] : history.map((a) => ({ kind: 'activity' as const, at: new Date(a.createdAt).getTime(), entry: a }))),
+  ].sort((a, b) => a.at - b.at);
+  const hiddenHistory = !commentsOnly && activityTotal !== undefined && activityTotal > history.length;
 
   const submit = async () => {
     const text = body.trim();
@@ -411,17 +437,30 @@ function Comments({ orgId, projectId, taskId, readOnly, loading, error, comments
 
   return (
     <section aria-labelledby="task-comments-heading" className="flex flex-col gap-3">
-      <h3 id="task-comments-heading" className="text-sm font-medium">
-        Comments{comments ? ` (${comments.length})` : ''}
-      </h3>
+      <div className="flex items-center justify-between gap-3">
+        <h3 id="task-comments-heading" className="text-sm font-medium">
+          Activity
+          {comments?.length ? <span className="ml-1.5 font-normal text-muted-foreground">{comments.length} comments</span> : null}
+        </h3>
+        <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground select-none">
+          <input type="checkbox" checked={commentsOnly} onChange={toggleCommentsOnly} className="size-3.5 accent-[var(--primary)]" />
+          Comments only
+        </label>
+      </div>
 
       {loading ? (
         <Skeleton className="h-14 w-full" />
       ) : error ? (
         <FormError message={getErrorMessage(error)} />
-      ) : comments?.length ? (
+      ) : items.length ? (
         <ol className="flex flex-col gap-4">
-          {comments.map((c) => (
+          {hiddenHistory && (
+            <li className="text-xs text-muted-foreground">Showing the latest {history.length} changes.</li>
+          )}
+          {items.map((item) => {
+            if (item.kind === 'activity') return <ActivityLine key={`a-${item.entry.id}`} entry={item.entry} />;
+            const c = item.comment;
+            return (
             <li key={c.id} className="flex gap-3">
               <PersonAvatar name={c.author.name} avatarUrl={c.author.avatarUrl} size="sm" className="mt-0.5" />
               <div className="min-w-0 flex-1">
@@ -434,10 +473,11 @@ function Comments({ orgId, projectId, taskId, readOnly, loading, error, comments
                 <p className="mt-0.5 text-sm whitespace-pre-line break-words">{c.body}</p>
               </div>
             </li>
-          ))}
+            );
+          })}
         </ol>
       ) : (
-        <p className="text-sm text-muted-foreground">No comments yet.</p>
+        <p className="text-sm text-muted-foreground">{commentsOnly ? 'No comments yet.' : 'Nothing here yet.'}</p>
       )}
 
       {!readOnly && (

@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { getErrorMessage } from '@/lib/errors';
 import { UNDO_MS, undoToast } from '@/lib/undo';
 import * as taskService from '@/services/tasks';
-import type { CreateTaskInput, Task, TaskComment, UpdateTaskInput } from '@/types/task';
+import type { CreateTaskInput, Task, TaskDetail, UpdateTaskInput } from '@/types/task';
 
 /** Everything task-related lives under ['organizations', orgId, 'tasks'], so switching organizations never mixes data. */
 const tasksRoot = (orgId: string) => ['organizations', orgId, 'tasks'] as const;
@@ -14,7 +14,6 @@ export const taskSummaryQueryKey = (orgId: string) => [...tasksRoot(orgId), 'sum
 export const taskInsightsQueryKey = (orgId: string, projectId?: string) =>
   [...tasksRoot(orgId), 'insights', projectId ?? 'all'] as const;
 
-type TaskDetail = { task: Task; comments: TaskComment[] };
 
 /**
  * True when `incoming` is an older saved state than `cached`: a slow response or a live event
@@ -127,6 +126,8 @@ export function useUpdateTask(orgId: string, projectId: string) {
 
     onSuccess: (task, { changes }) => {
       cache.putTask(task);
+      // Our own change adds history lines; the live event skips this tab, so reload the open task.
+      void queryClient.invalidateQueries({ queryKey: taskQueryKey(orgId, task.id), exact: true });
       // The server renumbered the column (positions got too close): reload the board.
       if (changes.position !== undefined && task.position !== changes.position) {
         void queryClient.invalidateQueries({ queryKey: listKey });
@@ -214,7 +215,7 @@ export function useAddComment(orgId: string, projectId: string, taskId: string) 
     mutationFn: (body: string) => taskService.addComment(orgId, taskId, body),
     onSuccess: (comment) => {
       cache.queryClient.setQueryData<TaskDetail>(taskQueryKey(orgId, taskId), (old) =>
-        old ? { task: { ...old.task, commentCount: old.task.commentCount + 1 }, comments: [...old.comments, comment] } : old,
+        old ? { ...old, task: { ...old.task, commentCount: old.task.commentCount + 1 }, comments: [...old.comments, comment] } : old,
       );
       cache.queryClient.setQueryData<Task[]>(cache.listKey, (old) =>
         old?.map((t) => (t.id === taskId ? { ...t, commentCount: t.commentCount + 1 } : t)),

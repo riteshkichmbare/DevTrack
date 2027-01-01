@@ -3,10 +3,9 @@ import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { disconnectSocket, getSocket } from '@/lib/realtime';
 import { NOTIFICATIONS_QUERY_KEY } from '@/hooks/useNotifications';
 import { isOlderTask, projectTasksQueryKey, taskQueryKey } from '@/hooks/useTasks';
-import type { Task, TaskComment } from '@/types/task';
+import type { Task, TaskDetail } from '@/types/task';
 
 type PublicTask = Omit<Task, 'canDelete'>;
-type TaskDetail = { task: Task; comments: TaskComment[] };
 
 /** Connects while logged in; keeps the bell live. Mount once, in the app layout. */
 export function useRealtime(enabled: boolean) {
@@ -113,6 +112,7 @@ export function useLiveProject(orgId: string | undefined, cacheProjectId: string
     socket.on('comment:updated', onComment);
     socket.on('comment:deleted', onComment);
     socket.on('github:changed', onGithub);
+    socket.on('activity:created', onComment); // a history line: reload that task, like a comment
     if (socket.connected) {
       join();
       joinedBefore = true;
@@ -128,6 +128,7 @@ export function useLiveProject(orgId: string | undefined, cacheProjectId: string
       socket.off('comment:updated', onComment);
       socket.off('comment:deleted', onComment);
       socket.off('github:changed', onGithub);
+      socket.off('activity:created', onComment);
     };
   }, [orgId, cacheProjectId, projectId, queryClient]);
 }
