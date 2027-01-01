@@ -22,6 +22,9 @@ import { TASK_PRIORITIES, TASK_STATUSES, type Task, type TaskActivity, type Upda
 import { AssigneePicker } from './AssigneePicker';
 import { ActivityLine } from './ActivityLine';
 import { TaskChecklist } from './TaskChecklist';
+import { CommentBody } from './CommentBody';
+import { MentionTextarea } from './MentionTextarea';
+import { toStored } from '@/lib/mentions';
 
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -44,6 +47,10 @@ export function TaskDetailsSheet({ orgId, projectId, taskId, boardTask, people, 
       <SheetContent
         className="w-full gap-0 overflow-y-auto data-[side=right]:w-full sm:max-w-xl"
         aria-describedby={undefined}
+        // A control that uses Escape itself (the @mention list) keeps the panel open.
+        onEscapeKeyDown={(e) => {
+          if ((e.target as HTMLElement | null)?.closest?.('[data-keeps-escape="true"]')) e.preventDefault();
+        }}
         // Clicking a toast (such as Undo) must not close the panel.
         onPointerDownOutside={(e) => {
           if ((e.target as HTMLElement | null)?.closest('[data-sonner-toaster]')) e.preventDefault();
@@ -194,6 +201,7 @@ function TaskDetails({ orgId, projectId, taskId, boardTask, people, readOnly, on
           loading={detail.isLoading}
           error={detail.error}
           comments={detail.data?.comments}
+          people={people}
           activity={detail.data?.activity}
           activityTotal={detail.data?.activityTotal}
         />
@@ -398,6 +406,8 @@ type CommentsProps = {
   loading: boolean;
   error: unknown;
   comments: { id: string; author: ProjectPerson; body: string; createdAt: string }[] | undefined;
+  /** Project members, for @mentions. */
+  people: ProjectPerson[];
   activity: TaskActivity[] | undefined;
   activityTotal: number | undefined;
 };
@@ -409,9 +419,11 @@ type TimelineItem =
   | { kind: 'activity'; at: number; entry: TaskActivity };
 
 /** Comments and history in one timeline, oldest first; optionally comments only. */
-function Comments({ orgId, projectId, taskId, readOnly, loading, error, comments, activity, activityTotal }: CommentsProps) {
+function Comments({ orgId, projectId, taskId, readOnly, loading, error, comments, people, activity, activityTotal }: CommentsProps) {
   const addComment = useAddComment(orgId, projectId, taskId);
   const [body, setBody] = useState('');
+  /** Who each @Name in the box points to (filled as people are picked from the list). */
+  const picked = useRef(new Map<string, string>());
   const [commentsOnly, setCommentsOnly] = useState(() => localStorage.getItem(COMMENTS_ONLY_KEY) === '1');
   const toggleCommentsOnly = () => {
     setCommentsOnly((on) => {
@@ -431,8 +443,9 @@ function Comments({ orgId, projectId, taskId, readOnly, loading, error, comments
     const text = body.trim();
     if (!text) return;
     try {
-      await addComment.mutateAsync(text);
+      await addComment.mutateAsync(toStored(text, picked.current));
       setBody('');
+      picked.current = new Map();
     } catch (err) {
       toast.error(getErrorMessage(err));
     }
@@ -473,7 +486,7 @@ function Comments({ orgId, projectId, taskId, readOnly, loading, error, comments
                     {timeAgo(c.createdAt)}
                   </time>
                 </p>
-                <p className="mt-0.5 text-sm whitespace-pre-line break-words">{c.body}</p>
+                <CommentBody body={c.body} />
               </div>
             </li>
             );
@@ -485,16 +498,16 @@ function Comments({ orgId, projectId, taskId, readOnly, loading, error, comments
 
       {!readOnly && (
         <div className="flex flex-col gap-2">
-          <Textarea
+          <MentionTextarea
             rows={3}
             maxLength={5000}
             value={body}
-            placeholder="Write a comment…"
+            placeholder="Write a comment… Type @ to mention someone"
             aria-label="Write a comment"
-            onChange={(e) => setBody(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void submit();
-            }}
+            people={people}
+            onChange={setBody}
+            onPick={(person) => picked.current.set(person.name, person.userId)}
+            onSubmit={() => void submit()}
           />
           <div className="flex items-center justify-between">
             <span className="text-[11px] text-muted-foreground">Ctrl + Enter to send</span>
