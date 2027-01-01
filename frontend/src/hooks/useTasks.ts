@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { getErrorMessage } from '@/lib/errors';
 import { UNDO_MS, undoToast } from '@/lib/undo';
 import * as taskService from '@/services/tasks';
-import type { CreateTaskInput, Task, TaskDetail, UpdateTaskInput } from '@/types/task';
+import type { ChecklistItem, CreateTaskInput, Task, TaskDetail, UpdateTaskInput } from '@/types/task';
 
 /** Everything task-related lives under ['organizations', orgId, 'tasks'], so switching organizations never mixes data. */
 const tasksRoot = (orgId: string) => ['organizations', orgId, 'tasks'] as const;
@@ -213,6 +213,74 @@ export function useDeleteTaskWithUndo(orgId: string, projectId: string) {
     },
     [cache, orgId],
   );
+}
+
+/**
+ * A task's checklist. Ticking and reordering show at once and roll back if the server says no;
+ * every answer updates the board and the open task, and reloads the open task's history.
+ */
+export function useChecklist(orgId: string, projectId: string, taskId: string) {
+  const cache = useTaskCache(orgId, projectId);
+  const { queryClient, listKey } = cache;
+  const detailKey = taskQueryKey(orgId, taskId);
+
+  /** Shows `change` on the board and in the panel now; returns how to undo it. */
+  const optimistic = async (change: (task: Task) => Task) => {
+    await queryClient.cancelQueries({ queryKey: detailKey, exact: true });
+    const previousList = queryClient.getQueryData<Task[]>(listKey);
+    const previousDetail = queryClient.getQueryData<TaskDetail>(detailKey);
+    queryClient.setQueryData<Task[]>(listKey, (old) => old?.map((t) => (t.id === taskId ? change(t) : t)));
+    queryClient.setQueryData<TaskDetail>(detailKey, (old) => (old ? { ...old, task: change(old.task) } : old));
+    return { previousList, previousDetail };
+  };
+  const rollback = (context: Awaited<ReturnType<typeof optimistic>> | undefined) => {
+    if (!context) return;
+    queryClient.setQueryData(listKey, context.previousList);
+    queryClient.setQueryData(detailKey, context.previousDetail);
+  };
+  const saved = (task: Task) => {
+    cache.putTask(task);
+    void queryClient.invalidateQueries({ queryKey: detailKey, exact: true }); // history lines
+  };
+  const onError = (err: unknown, _vars: unknown, context: Awaited<ReturnType<typeof optimistic>> | undefined) => {
+    rollback(context);
+    toast.error(getErrorMessage(err));
+  };
+
+  const add = useMutation({
+    mutationFn: (text: string) => taskService.addChecklistItem(orgId, taskId, text),
+    onSuccess: saved,
+    onError: (err) => toast.error(getErrorMessage(err)),
+  });
+
+  const update = useMutation({
+    mutationFn: ({ itemId, changes }: { itemId: string; changes: { text?: string; done?: boolean } }) =>
+      taskService.updateChecklistItem(orgId, taskId, itemId, changes),
+    onMutate: ({ itemId, changes }) =>
+      optimistic((t) => ({ ...t, checklist: t.checklist.map((i) => (i.id === itemId ? { ...i, ...changes } : i)) })),
+    onSuccess: saved,
+    onError,
+  });
+
+  const remove = useMutation({
+    mutationFn: (itemId: string) => taskService.deleteChecklistItem(orgId, taskId, itemId),
+    onMutate: (itemId) => optimistic((t) => ({ ...t, checklist: t.checklist.filter((i) => i.id !== itemId) })),
+    onSuccess: saved,
+    onError,
+  });
+
+  const reorder = useMutation({
+    mutationFn: (itemIds: string[]) => taskService.reorderChecklist(orgId, taskId, itemIds),
+    onMutate: (itemIds) =>
+      optimistic((t) => {
+        const byId = new Map(t.checklist.map((i) => [i.id, i]));
+        return { ...t, checklist: itemIds.map((id) => byId.get(id)).filter((i): i is ChecklistItem => Boolean(i)) };
+      }),
+    onSuccess: saved,
+    onError,
+  });
+
+  return { add, update, remove, reorder };
 }
 
 export function useAddComment(orgId: string, projectId: string, taskId: string) {

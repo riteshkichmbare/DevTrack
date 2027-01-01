@@ -21,6 +21,7 @@ import type { ProjectPerson } from '@/types/project';
 import { TASK_PRIORITIES, TASK_STATUSES, type Task, type TaskActivity, type UpdateTaskInput } from '@/types/task';
 import { AssigneePicker } from './AssigneePicker';
 import { ActivityLine } from './ActivityLine';
+import { TaskChecklist } from './TaskChecklist';
 
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -180,6 +181,8 @@ function TaskDetails({ orgId, projectId, taskId, boardTask, people, readOnly, on
         </div>
 
         <DescriptionField description={task.description} readOnly={readOnly} onSave={(description) => save({ description })} />
+
+        <TaskChecklist orgId={orgId} projectId={projectId} taskId={task.id} items={task.checklist ?? []} readOnly={readOnly} />
 
         <TaskGithubActivity orgId={orgId} taskId={task.id} taskKey={task.key} />
 

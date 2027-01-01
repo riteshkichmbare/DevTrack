@@ -26,6 +26,7 @@ export type Task = {
   labels: string[];
   createdBy: { userId: string; name: string };
   commentCount: number;
+  checklist: ChecklistItem[];
   completedAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -41,6 +42,15 @@ export type TaskComment = {
   createdAt: string;
 };
 
+/** One checklist item inside a task; the list's order is the array order. */
+export type ChecklistItem = {
+  id: string;
+  text: string;
+  done: boolean;
+  doneBy: { userId: string; name: string } | null;
+  doneAt: string | null;
+};
+
 export type TaskActivityType =
   | 'created'
   | 'status'
@@ -51,7 +61,8 @@ export type TaskActivityType =
   | 'labels'
   | 'description'
   | 'github_linked'
-  | 'pr_merged';
+  | 'pr_merged'
+  | 'checklist_done';
 
 /** One line of a task's history. `from`/`to` are display text saved at the time. */
 export type TaskActivity = {

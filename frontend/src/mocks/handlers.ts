@@ -75,6 +75,7 @@ function toTask(t: StoredTask, ctx: Context): Task {
     labels: t.labels,
     createdBy: t.createdBy,
     commentCount: mockDb.comments(t.id).length,
+    checklist: [],
     completedAt: t.completedAt,
     createdAt: t.createdAt,
     updatedAt: t.updatedAt,

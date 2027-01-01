@@ -28,6 +28,8 @@ export function activitySentence(a: TaskActivity): string {
       return `linked ${a.to}`;
     case 'pr_merged':
       return `${a.to} was merged`;
+    case 'checklist_done':
+      return `completed ${quoted(a.to)}`;
   }
 }
 

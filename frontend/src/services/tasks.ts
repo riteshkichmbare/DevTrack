@@ -40,6 +40,36 @@ export async function deleteTask(orgId: string, taskId: string, keepalive = fals
   await api(taskPath(orgId, taskId), { method: 'DELETE', keepalive });
 }
 
+const checklistPath = (orgId: string, taskId: string) => `${taskPath(orgId, taskId)}/checklist`;
+
+export async function addChecklistItem(orgId: string, taskId: string, text: string): Promise<Task> {
+  const data = await api<{ task: Task }>(checklistPath(orgId, taskId), { method: 'POST', body: JSON.stringify({ text }) });
+  return data.task;
+}
+
+export async function updateChecklistItem(
+  orgId: string,
+  taskId: string,
+  itemId: string,
+  changes: { text?: string; done?: boolean },
+): Promise<Task> {
+  const data = await api<{ task: Task }>(`${checklistPath(orgId, taskId)}/${encodeURIComponent(itemId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(changes),
+  });
+  return data.task;
+}
+
+export async function deleteChecklistItem(orgId: string, taskId: string, itemId: string): Promise<Task> {
+  const data = await api<{ task: Task }>(`${checklistPath(orgId, taskId)}/${encodeURIComponent(itemId)}`, { method: 'DELETE' });
+  return data.task;
+}
+
+export async function reorderChecklist(orgId: string, taskId: string, itemIds: string[]): Promise<Task> {
+  const data = await api<{ task: Task }>(`${checklistPath(orgId, taskId)}/order`, { method: 'PUT', body: JSON.stringify({ itemIds }) });
+  return data.task;
+}
+
 export async function addComment(orgId: string, taskId: string, body: string): Promise<TaskComment> {
   const data = await api<{ comment: TaskComment }>(`${taskPath(orgId, taskId)}/comments`, {
     method: 'POST',
