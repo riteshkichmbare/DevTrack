@@ -7,6 +7,16 @@ export type TaskStatus = (typeof TASK_STATUSES)[number];
 export const TASK_PRIORITIES = ['low', 'medium', 'high', 'urgent'] as const;
 export type TaskPriority = (typeof TASK_PRIORITIES)[number];
 
+export const CHECKLIST_MAX_ITEMS = 50;
+
+/** One checklist item inside a task. The checklist's order is the array order. */
+const checklistItemSchema = new Schema({
+  text: { type: String, required: true, trim: true, minlength: 1, maxlength: 300 },
+  done: { type: Boolean, default: false },
+  doneBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+  doneAt: { type: Date, default: null },
+});
+
 const taskSchema = new Schema(
   {
     // Data isolation: every query filters by organization and project (see loadTask).
@@ -30,6 +40,8 @@ const taskSchema = new Schema(
     completedAt: { type: Date, default: null },
     statusChangedAt: { type: Date, default: () => new Date() },
     commentCount: { type: Number, default: 0, min: 0 },
+    // Break the task down (at most CHECKLIST_MAX_ITEMS, enforced by the checklist endpoints).
+    checklist: { type: [checklistItemSchema], default: [] },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   },
   { timestamps: true },

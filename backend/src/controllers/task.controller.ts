@@ -30,6 +30,7 @@ import { commentToResponse } from './comment.controller.js';
 const TASK_POPULATE = [
   { path: 'assignee', select: PUBLIC_USER_FIELDS },
   { path: 'createdBy', select: PUBLIC_USER_FIELDS },
+  { path: 'checklist.doneBy', select: 'name' },
 ];
 
 /** The id of a reference, whether it is populated or not. */
@@ -67,6 +68,16 @@ export function taskToPublic(task: TaskDocument, project: ProjectDocument) {
     labels: [...task.labels],
     createdBy,
     commentCount: task.commentCount,
+    checklist: (task.checklist ?? []).map((item) => {
+      const by = item.doneBy as unknown as { _id: unknown; name?: string } | null;
+      return {
+        id: String(item._id),
+        text: item.text,
+        done: item.done,
+        doneBy: by && typeof by === 'object' && 'name' in by ? { userId: String(by._id), name: by.name ?? '' } : null,
+        doneAt: item.doneAt ?? null,
+      };
+    }),
     completedAt: task.completedAt ?? null,
     statusChangedAt: task.statusChangedAt ?? null,
     createdAt: task.createdAt,
@@ -152,13 +163,13 @@ function taskNotice(req: Request, task: TaskDocument) {
   };
 }
 
-async function respondWithTask(res: Response, req: Request, task: TaskDocument, status = 200) {
+export async function respondWithTask(res: Response, req: Request, task: TaskDocument, status = 200) {
   await task.populate(TASK_POPULATE);
   sendSuccess(res, { task: taskToResponse(task, req.project!, req) }, status);
 }
 
 /** Tells everyone else viewing the project. Call after respondWithTask (the task is populated). */
-function broadcastTask(req: Request, task: TaskDocument, event: 'task:created' | 'task:updated', renumbered = false) {
+export function broadcastTask(req: Request, task: TaskDocument, event: 'task:created' | 'task:updated', renumbered = false) {
   const projectId = String(task.project);
   const payload = { projectId, task: taskToPublic(task, req.project!), ...(event === 'task:updated' ? { renumbered } : {}) };
   emitToProject(projectId, event, payload, socketIdFrom(req));

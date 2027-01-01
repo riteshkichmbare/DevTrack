@@ -91,6 +91,19 @@ const commentBody = z
 
 export const commentBodySchema = z.object({ body: commentBody });
 export const commentParamsSchema = z.object({ commentId: objectId });
+
+const checklistText = z
+  .string({ error: 'Enter the item' })
+  .trim()
+  .min(1, 'Enter the item')
+  .max(300, 'An item can be at most 300 characters');
+
+export const checklistAddSchema = z.object({ text: checklistText });
+export const checklistUpdateSchema = z
+  .object({ text: checklistText.optional(), done: z.boolean().optional() })
+  .refine((v) => v.text !== undefined || v.done !== undefined, { message: 'Nothing to change' });
+export const checklistParamsSchema = z.object({ itemId: objectId });
+export const checklistOrderSchema = z.object({ itemIds: z.array(objectId).max(50) });
 export const listCommentsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
   cursor: objectId.optional(), // nextCursor from the previous page

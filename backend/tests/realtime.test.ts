@@ -249,6 +249,14 @@ describe('realtime events', () => {
     expect(await quiet).toBe(true);
   });
 
+  it('checklist changes broadcast task:updated with the checklist', async () => {
+    const t = await liveTeam();
+    const task = await t.createTask();
+    const next = nextEvent<{ task: { checklist: { text: string }[] } }>(t.memberSocket, 'task:updated');
+    await t.asOwner('post', `/tasks/${task.id}/checklist`).send({ text: 'Design' }).expect(201);
+    expect((await next).task.checklist.map((i) => i.text)).toEqual(['Design']);
+  });
+
   it('a socket not in the project room gets no task events', async () => {
     const t = await liveTeam();
     const quiet = noEvent(t.bystanderSocket, 'task:created', 500);
